@@ -1,9 +1,13 @@
 import axios from "axios";
 
-// All API calls go through Next.js proxy at /api/*
-// Next.js rewrites /api/* → EB backend (server-to-server, no CORS)
+// Same-origin API base URL (/api in Vercel Services deployment)
+const rawBaseUrl = process.env.NEXT_PUBLIC_API_URL || "/api";
+const normalizedBaseUrl = rawBaseUrl.length > 1 && rawBaseUrl.endsWith("/")
+  ? rawBaseUrl.slice(0, -1)
+  : rawBaseUrl;
+
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || "https://api.dfoclothing.com",
+  baseURL: normalizedBaseUrl,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",

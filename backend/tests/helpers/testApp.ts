@@ -116,7 +116,7 @@ export async function registerAndLogin(
 ): Promise<{ token: string; userId: number; role: string }> {
   const password = opts.password ?? "Password123!";
   await request(ctx.app)
-    .post(`/auth/send-verification?email=${encodeURIComponent(opts.email)}`)
+    .post(`/api/auth/send-verification?email=${encodeURIComponent(opts.email)}`)
     .expect(200);
 
   const otpRecord = [...ctx.mail.sentEmails]
@@ -124,12 +124,12 @@ export async function registerAndLogin(
     .find((m) => m.to === opts.email && m.type === "verify");
 
   await request(ctx.app)
-    .post("/auth/verify-otp")
+    .post("/api/auth/verify-otp")
     .send({ userName: opts.email, otp: otpRecord!.otp })
     .expect(200);
 
   const regRes = await request(ctx.app)
-    .post("/auth/register")
+    .post("/api/auth/register")
     .send({
       name: opts.name ?? "Test User",
       userName: opts.email,

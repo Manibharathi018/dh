@@ -1,7 +1,20 @@
 import type { MetadataRoute } from "next";
 
 const BASE_URL = "https://www.dfoclothing.com";
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://api.dfoclothing.com";
+
+function resolveServerApiUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (configured && (configured.startsWith("http://") || configured.startsWith("https://"))) {
+    return configured.replace(/\/$/, "");
+  }
+  const prefix = configured?.startsWith("/") ? configured.replace(/\/$/, "") : "/api";
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}${prefix}`;
+  }
+  return `${BASE_URL}${prefix}`;
+}
+
+const API_URL = resolveServerApiUrl();
 
 interface ApiProduct {
   id: number;

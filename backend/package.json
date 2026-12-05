@@ -2,11 +2,11 @@
   "name": "dhanya-ecommerce-backend",
   "version": "1.0.0",
   "description": "TypeScript + Node.js + Supabase + Vercel backend migrated from Spring Boot",
-  "main": "dist/server.js",
+  "main": "dist/index.cjs",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js",
+    "build": "tsc --noEmit && esbuild api/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/index.cjs --external:pg-native",
+    "start": "node dist/index.cjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -37,6 +37,7 @@
     "@types/nodemailer": "^6.4.17",
     "@types/pg": "^8.11.10",
     "@types/supertest": "^6.0.2",
+    "esbuild": "^0.28.2",
     "supertest": "^7.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",

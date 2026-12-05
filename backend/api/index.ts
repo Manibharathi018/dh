@@ -3,17 +3,15 @@ import { buildPgDependencies } from "../src/container";
 import { createApp } from "../src/app";
 
 const deps = buildPgDependencies();
-const app = createApp(deps);
-
 let adminInitialized = false;
-async function ensureAdminInitialized() {
+
+async function ensureAdminInitialized(): Promise<void> {
   if (!adminInitialized) {
     adminInitialized = true;
     await initializeAdminUser(deps.userRepository);
   }
 }
 
-export default async function handler(req: any, res: any) {
-  await ensureAdminInitialized();
-  return app(req, res);
-}
+const app = createApp(deps, ensureAdminInitialized);
+
+export default app;

@@ -37,21 +37,28 @@ export function getPgPool(): Pool {
 }
 
 export class PgDatabaseProvider implements DatabaseProvider {
-  private readonly pool: Pool;
+  private pool: Pool | null;
 
   constructor(pool?: Pool) {
-    this.pool = pool ?? getPgPool();
+    this.pool = pool ?? null;
+  }
+
+  private getPool(): Pool {
+    if (!this.pool) {
+      this.pool = getPgPool();
+    }
+    return this.pool;
   }
 
   public async query<T extends QueryResultRow = QueryResultRow>(
     text: string,
     params?: unknown[]
   ): Promise<QueryResult<T>> {
-    return this.pool.query<T>(text, params);
+    return this.getPool().query<T>(text, params);
   }
 
   public async withTransaction<T>(fn: (tx: DbClient) => Promise<T>): Promise<T> {
-    const client: PoolClient = await this.pool.connect();
+    const client: PoolClient = await this.getPool().connect();
     try {
       await client.query("BEGIN");
       const result = await fn(client);
@@ -66,6 +73,8 @@ export class PgDatabaseProvider implements DatabaseProvider {
   }
 
   public async close(): Promise<void> {
-    await this.pool.end();
+    if (this.pool) {
+      await this.pool.end();
+    }
   }
 }

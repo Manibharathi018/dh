@@ -3,6 +3,7 @@
     "target": "ES2022",
     "module": "CommonJS",
     "moduleResolution": "Node",
+    "typeRoots": ["./node_modules/@types"],
     "outDir": "dist",
     "rootDir": ".",
     "strict": true,

@@ -7,7 +7,10 @@ import { createAuthMiddleware } from "./middleware/authMiddleware";
 import { errorHandler } from "./middleware/errorHandler";
 import { createApiRouter } from "./routes";
 
-export function createApp(customDeps?: ContainerDependencies): Express {
+export function createApp(
+  customDeps?: ContainerDependencies,
+  onBeforeRequest?: () => Promise<void>
+): Express {
   const app = express();
   const deps = customDeps ?? buildPgDependencies();
   const container = createContainer(deps);
@@ -46,16 +49,27 @@ export function createApp(customDeps?: ContainerDependencies): Express {
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
 
+  if (onBeforeRequest) {
+    app.use(async (_req, _res, next) => {
+      try {
+        await onBeforeRequest();
+        next();
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
+
   // JWT + guest_id cookie middleware (mirrors Spring AuthFilter)
   app.use(createAuthMiddleware(container.jwtUtils, container.userRepository));
 
   // Health probe for Vercel / monitoring
-  app.get("/health", (_req, res) => {
+  app.get("/api/health", (_req, res) => {
     res.status(200).json({ status: "ok", runtime: "nodejs-typescript" });
   });
 
-  // Mount all API endpoints at root (exact parity with Spring Boot)
-  app.use("/", createApiRouter(container.controllers));
+  // Mount all API endpoints under /api (matches Vercel Services /api/* rewrite)
+  app.use("/api", createApiRouter(container.controllers));
 
   // Centralized exception handler (mirrors GlobalExceptionHandler)
   app.use(errorHandler);

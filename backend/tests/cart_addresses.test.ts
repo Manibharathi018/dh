@@ -17,13 +17,13 @@ describe("Cart & Address API (/cart, /addresses)", () => {
     otherUserToken = (await registerAndLogin(ctx, { email: "other@example.com" })).token;
 
     await request(ctx.app)
-      .post("/categories")
+      .post("/api/categories")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ name: "Apparel", active: true })
       .expect(200);
 
     const shirt = await request(ctx.app)
-      .post("/products")
+      .post("/api/products")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({
         name: "Oxford Shirt",
@@ -38,7 +38,7 @@ describe("Cart & Address API (/cart, /addresses)", () => {
     shirtId = shirt.body.id;
 
     const shoe = await request(ctx.app)
-      .post("/products")
+      .post("/api/products")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({
         name: "Runner Sneaker",
@@ -56,44 +56,44 @@ describe("Cart & Address API (/cart, /addresses)", () => {
     const agent = request.agent(ctx.app);
 
     // First call creates guest_id cookie automatically
-    const emptyCart = await agent.get("/cart").expect(200);
+    const emptyCart = await agent.get("/api/cart").expect(200);
     expect(emptyCart.body.cartItems).toEqual([]);
 
     // Missing size for dress-sized product -> 400
-    await agent.post(`/cart/add?productId=${shirtId}&quantity=1`).expect(400);
+    await agent.post(`/api/cart/add?productId=${shirtId}&quantity=1`).expect(400);
 
     // Invalid size -> 400
-    await agent.post(`/cart/add?productId=${shirtId}&quantity=1&size=XS`).expect(400);
+    await agent.post(`/api/cart/add?productId=${shirtId}&quantity=1&size=XS`).expect(400);
 
     // Valid size 3XL & M
     const add3xl = await agent
-      .post(`/cart/add?productId=${shirtId}&quantity=2&size=3xl`)
+      .post(`/api/cart/add?productId=${shirtId}&quantity=2&size=3xl`)
       .expect(200);
     expect(add3xl.body.numberOfProducts).toBe(2);
     expect(add3xl.body.totalAmount).toBe(2000);
     expect(add3xl.body.cartItems[0].size).toBe("3XL");
 
     // Exceeding stock -> 404 (ProductNotFoundException("Insufficient stock..."))
-    await agent.post(`/cart/add?productId=${shirtId}&quantity=1&size=3XL`).expect(404);
+    await agent.post(`/api/cart/add?productId=${shirtId}&quantity=1&size=3XL`).expect(404);
 
     // Add shoe size 9
-    await agent.post(`/cart/add?productId=${shoeId}&quantity=1&size=9`).expect(200);
+    await agent.post(`/api/cart/add?productId=${shoeId}&quantity=1&size=9`).expect(200);
 
     // User already has size M in their own cart
     await request(ctx.app)
-      .post(`/cart/add?productId=${shirtId}&quantity=1&size=M`)
+      .post(`/api/cart/add?productId=${shirtId}&quantity=1&size=M`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
 
     // Login via agent (with guest_id cookie) merges guest cart without overwriting size M
     const loginRes = await agent
-      .post("/auth/login")
+      .post("/api/auth/login")
       .send({ userNameOrPhoneNumber: "buyer@example.com", password: "Password123!" })
       .expect(200);
     const token = loginRes.body.token;
 
     const mergedCart = await request(ctx.app)
-      .get("/cart")
+      .get("/api/cart")
       .set("Authorization", `Bearer ${token}`)
       .expect(200);
 
@@ -106,19 +106,19 @@ describe("Cart & Address API (/cart, /addresses)", () => {
     expect(itemM.quantity).toBe(1);
     const itemId = itemM.id;
     const updated = await request(ctx.app)
-      .put(`/cart/items/${itemId}?quantity=2`)
+      .put(`/api/cart/items/${itemId}?quantity=2`)
       .set("Authorization", `Bearer ${token}`)
       .expect(200);
     expect(updated.body.numberOfProducts).toBe(5);
 
     const afterRemove = await request(ctx.app)
-      .delete(`/cart/items/${itemId}`)
+      .delete(`/api/cart/items/${itemId}`)
       .set("Authorization", `Bearer ${token}`)
       .expect(200);
     expect(afterRemove.body.cartItems).toHaveLength(2);
 
     const cleared = await request(ctx.app)
-      .delete("/cart/clear")
+      .delete("/api/cart/clear")
       .set("Authorization", `Bearer ${token}`)
       .expect(200);
     expect(cleared.body.cartItems).toEqual([]);
@@ -127,10 +127,10 @@ describe("Cart & Address API (/cart, /addresses)", () => {
 
   it("manages addresses with ownership enforcement and single default address toggling", async () => {
     // Unauthenticated -> 401
-    await request(ctx.app).get("/addresses/my").expect(401);
+    await request(ctx.app).get("/api/addresses/my").expect(401);
 
     const a1 = await request(ctx.app)
-      .post("/addresses")
+      .post("/api/addresses")
       .set("Authorization", `Bearer ${userToken}`)
       .send({
         doorNumber: "10",
@@ -144,7 +144,7 @@ describe("Cart & Address API (/cart, /addresses)", () => {
       .expect(200);
 
     const a2 = await request(ctx.app)
-      .post("/addresses")
+      .post("/api/addresses")
       .set("Authorization", `Bearer ${userToken}`)
       .send({
         doorNumber: "20",
@@ -159,12 +159,12 @@ describe("Cart & Address API (/cart, /addresses)", () => {
 
     // Set a2 as default -> a1 should become false
     await request(ctx.app)
-      .put(`/addresses/${a2.body.id}/default`)
+      .put(`/api/addresses/${a2.body.id}/default`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
 
     const mine = await request(ctx.app)
-      .get("/addresses/my")
+      .get("/api/addresses/my")
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
     expect(mine.body.find((a: any) => a.id === a1.body.id).defaultAddress).toBe(false);
@@ -172,32 +172,32 @@ describe("Cart & Address API (/cart, /addresses)", () => {
 
     // Another customer cannot view or modify user's address -> 400 AddressException
     await request(ctx.app)
-      .get(`/addresses/${a1.body.id}`)
+      .get(`/api/addresses/${a1.body.id}`)
       .set("Authorization", `Bearer ${otherUserToken}`)
       .expect(400);
 
     await request(ctx.app)
-      .put(`/addresses/${a1.body.id}`)
+      .put(`/api/addresses/${a1.body.id}`)
       .set("Authorization", `Bearer ${otherUserToken}`)
       .send({ street: "Hacked" })
       .expect(400);
 
     // Admin CAN view any address
     await request(ctx.app)
-      .get(`/addresses/${a1.body.id}`)
+      .get(`/api/addresses/${a1.body.id}`)
       .set("Authorization", `Bearer ${adminToken}`)
       .expect(200);
 
     // Owner updates and deletes
     const upd = await request(ctx.app)
-      .put(`/addresses/${a1.body.id}`)
+      .put(`/api/addresses/${a1.body.id}`)
       .set("Authorization", `Bearer ${userToken}`)
       .send({ street: "Updated Street", city: "Madurai", state: "TN", pinCode: "625001" })
       .expect(200);
     expect(upd.body.street).toBe("Updated Street");
 
     await request(ctx.app)
-      .delete(`/addresses/${a1.body.id}`)
+      .delete(`/api/addresses/${a1.body.id}`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
   });

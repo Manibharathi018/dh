@@ -15,20 +15,20 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
 
     // Customer cannot add media or request signed upload
     await request(ctx.app)
-      .post("/admin/media/banner")
+      .post("/api/admin/media/banner")
       .set("Authorization", `Bearer ${user.token}`)
       .send({ address: "https://res.cloudinary.com/demo/image/upload/b1.jpg" })
       .expect(403);
 
     await request(ctx.app)
-      .post("/admin/media/sign")
+      .post("/api/admin/media/sign")
       .set("Authorization", `Bearer ${user.token}`)
       .send({ folder: "banners" })
       .expect(403);
 
     // Signed upload params for admin (never exposes secret)
     const signRes = await request(ctx.app)
-      .post("/admin/media/sign")
+      .post("/api/admin/media/sign")
       .set("Authorization", `Bearer ${admin.token}`)
       .send({ folder: "banners" })
       .expect(200);
@@ -38,43 +38,43 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
 
     // Invalid URL -> 400
     await request(ctx.app)
-      .post("/admin/media/banner")
+      .post("/api/admin/media/banner")
       .set("Authorization", `Bearer ${admin.token}`)
       .send({ address: "ftp://invalid.url/img.jpg" })
       .expect(400);
 
     // Add banner, review video, experience collection
     const banner = await request(ctx.app)
-      .post("/admin/media/banner")
+      .post("/api/admin/media/banner")
       .set("Authorization", `Bearer ${admin.token}`)
       .send({ address: "https://res.cloudinary.com/demo/image/upload/v1/banner1.jpg" })
       .expect(200);
 
     await request(ctx.app)
-      .post("/admin/media/review-video")
+      .post("/api/admin/media/review-video")
       .set("Authorization", `Bearer ${admin.token}`)
       .send({ address: "https://res.cloudinary.com/demo/video/upload/v1/review1.mp4" })
       .expect(200);
 
     await request(ctx.app)
-      .post("/admin/media/experience-collection")
+      .post("/api/admin/media/experience-collection")
       .set("Authorization", `Bearer ${admin.token}`)
       .send({ address: "https://res.cloudinary.com/demo/video/upload/v1/exp1.mp4" })
       .expect(200);
 
-    const banners = await request(ctx.app).get("/media/banners").expect(200);
+    const banners = await request(ctx.app).get("/api/media/banners").expect(200);
     expect(banners.body).toHaveLength(1);
     expect(banners.body[0].isbannerimage).toBe(true);
 
-    const reviews = await request(ctx.app).get("/media/review-videos").expect(200);
+    const reviews = await request(ctx.app).get("/api/media/review-videos").expect(200);
     expect(reviews.body).toHaveLength(1);
 
-    const exp = await request(ctx.app).get("/media/experience-collection").expect(200);
+    const exp = await request(ctx.app).get("/api/media/experience-collection").expect(200);
     expect(exp.body).toHaveLength(1);
 
     // Delete media -> cleans up Cloudinary asset & returns 404 on repeat
     await request(ctx.app)
-      .delete(`/admin/media/${banner.body.id}`)
+      .delete(`/api/admin/media/${banner.body.id}`)
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(ctx.cloudinary.deletedUrls).toContain(
@@ -82,7 +82,7 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
     );
 
     await request(ctx.app)
-      .delete(`/admin/media/${banner.body.id}`)
+      .delete(`/api/admin/media/${banner.body.id}`)
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(404);
   });
@@ -94,13 +94,13 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
 
     // Create category, product, address, cart, order, verified payment
     await request(ctx.app)
-      .post("/categories")
+      .post("/api/categories")
       .set("Authorization", `Bearer ${admin.token}`)
       .send({ name: "Footwear", active: true })
       .expect(200);
 
     const prod = await request(ctx.app)
-      .post("/products")
+      .post("/api/products")
       .set("Authorization", `Bearer ${admin.token}`)
       .send({
         name: "Court Sneaker",
@@ -112,7 +112,7 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
       .expect(200);
 
     const addr = await request(ctx.app)
-      .post("/addresses")
+      .post("/api/addresses")
       .set("Authorization", `Bearer ${customer.token}`)
       .send({
         street: "Brigade Road",
@@ -123,22 +123,22 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
       .expect(200);
 
     await request(ctx.app)
-      .post(`/cart/add?productId=${prod.body.id}&quantity=2`)
+      .post(`/api/cart/add?productId=${prod.body.id}&quantity=2`)
       .set("Authorization", `Bearer ${customer.token}`)
       .expect(200);
 
     const order = await request(ctx.app)
-      .post(`/orders?addressId=${addr.body.id}`)
+      .post(`/api/orders?addressId=${addr.body.id}`)
       .set("Authorization", `Bearer ${customer.token}`)
       .expect(200);
 
     const pay = await request(ctx.app)
-      .post(`/payments?orderId=${order.body.id}`)
+      .post(`/api/payments?orderId=${order.body.id}`)
       .set("Authorization", `Bearer ${customer.token}`)
       .expect(200);
 
     await request(ctx.app)
-      .post("/payments/verify")
+      .post("/api/payments/verify")
       .set("Authorization", `Bearer ${customer.token}`)
       .send({
         razorpayOrderId: pay.body.razorpayOrderId,
@@ -149,7 +149,7 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
 
     // Dashboard totals
     const totals = await request(ctx.app)
-      .get("/admin/dashboard/totals")
+      .get("/api/admin/dashboard/totals")
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(totals.body).toMatchObject({
@@ -163,37 +163,37 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
     });
 
     const todaySales = await request(ctx.app)
-      .get("/admin/dashboard/sales/today")
+      .get("/api/admin/dashboard/sales/today")
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(todaySales.body).toBe(4000);
 
     const monthlySales = await request(ctx.app)
-      .get("/admin/dashboard/sales/monthly")
+      .get("/api/admin/dashboard/sales/monthly")
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(monthlySales.body).toBe(4000);
 
     const totalRev = await request(ctx.app)
-      .get("/admin/dashboard/sales/total-revenue")
+      .get("/api/admin/dashboard/sales/total-revenue")
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(totalRev.body).toBe(4000);
 
     const recentOrders = await request(ctx.app)
-      .get("/admin/dashboard/recent-orders?limit=5")
+      .get("/api/admin/dashboard/recent-orders?limit=5")
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(recentOrders.body).toHaveLength(1);
 
     const byStatus = await request(ctx.app)
-      .get("/admin/dashboard/orders/status/ORDERED")
+      .get("/api/admin/dashboard/orders/status/ORDERED")
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(byStatus.body).toHaveLength(1);
 
     const paymentById = await request(ctx.app)
-      .get(`/payments/${pay.body.id}`)
+      .get(`/api/payments/${pay.body.id}`)
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(paymentById.body.id).toBe(pay.body.id);
@@ -201,47 +201,47 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
     const today = new Date().toISOString().slice(0, 10);
     // Works with Spring Boot param names (start, end)
     const betweenSpring = await request(ctx.app)
-      .get(`/admin/dashboard/orders/between?start=${today}&end=${today}`)
+      .get(`/api/admin/dashboard/orders/between?start=${today}&end=${today}`)
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(betweenSpring.body).toHaveLength(1);
 
     // Also works with frontend param names (startDate, endDate)
     const betweenFrontend = await request(ctx.app)
-      .get(`/admin/dashboard/orders/between?startDate=${today}&endDate=${today}`)
+      .get(`/api/admin/dashboard/orders/between?startDate=${today}&endDate=${today}`)
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(betweenFrontend.body).toHaveLength(1);
 
     // Admin Users management
     const users = await request(ctx.app)
-      .get("/admin/users")
+      .get("/api/admin/users")
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(users.body).toHaveLength(2);
 
     // Cannot delete own admin account -> 400
     await request(ctx.app)
-      .delete(`/admin/users/${admin.userId}`)
+      .delete(`/api/admin/users/${admin.userId}`)
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(400);
 
     // Promote and delete customer -> orders remain decoupled
     const promoted = await request(ctx.app)
-      .put(`/admin/users/${customer.userId}/role?role=ADMIN`)
+      .put(`/api/admin/users/${customer.userId}/role?role=ADMIN`)
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(promoted.body.role).toBe("ADMIN");
 
     const delRes = await request(ctx.app)
-      .delete(`/admin/users/${customer.userId}`)
+      .delete(`/api/admin/users/${customer.userId}`)
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(delRes.text).toBe("User deleted successfully");
 
     // Order is still preserved in database for accounting
     const allOrders = await request(ctx.app)
-      .get("/orders?page=0&size=10")
+      .get("/api/orders?page=0&size=10")
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(allOrders.body.content).toHaveLength(1);
@@ -252,13 +252,13 @@ describe("Media, Admin Dashboard, Admin Users & Compatibility Contracts", () => 
     const ctx = createTestContext();
 
     // ErrorResponse format: { status, message, timestamp }
-    const errRes = await request(ctx.app).get("/products/9999").expect(404);
+    const errRes = await request(ctx.app).get("/api/products/9999").expect(404);
     expect(errRes.body).toHaveProperty("status", 404);
     expect(errRes.body).toHaveProperty("message");
     expect(errRes.body).toHaveProperty("timestamp");
 
     // Health check
-    const health = await request(ctx.app).get("/health").expect(200);
+    const health = await request(ctx.app).get("/api/health").expect(200);
     expect(health.body.status).toBe("ok");
 
     // JwtUtils generates and validates tokens with 40-day expiry and sub claim

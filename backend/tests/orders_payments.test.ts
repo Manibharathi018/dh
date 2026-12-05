@@ -22,13 +22,13 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
     otherToken = (await registerAndLogin(ctx, { email: "intruder@example.com" })).token;
 
     await request(ctx.app)
-      .post("/categories")
+      .post("/api/categories")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ name: "Jackets", active: true })
       .expect(200);
 
     const prod = await request(ctx.app)
-      .post("/products")
+      .post("/api/products")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({
         name: "Denim Jacket",
@@ -42,7 +42,7 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
     productId = prod.body.id;
 
     const addr = await request(ctx.app)
-      .post("/addresses")
+      .post("/api/addresses")
       .set("Authorization", `Bearer ${userToken}`)
       .send({
         doorNumber: "42",
@@ -56,7 +56,7 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
     addressId = addr.body.id;
 
     await request(ctx.app)
-      .post(`/cart/add?productId=${productId}&quantity=2&size=L`)
+      .post(`/api/cart/add?productId=${productId}&quantity=2&size=L`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
   });
@@ -64,7 +64,7 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
   it("places order, creates payment, verifies Razorpay signature idempotently, deducts stock, and supports cancellation refund", async () => {
     // 1. Place order (PENDING, stock NOT yet deducted)
     const orderRes = await request(ctx.app)
-      .post(`/orders?addressId=${addressId}`)
+      .post(`/api/orders?addressId=${addressId}`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
     const orderId = orderRes.body.id;
@@ -73,12 +73,12 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
     expect(orderRes.body.shippingAddress.city).toBe("Coimbatore");
 
     // Stock still 4 before payment verification
-    const beforePayProd = await request(ctx.app).get(`/products/${productId}`).expect(200);
+    const beforePayProd = await request(ctx.app).get(`/api/products/${productId}`).expect(200);
     expect(beforePayProd.body.sizeLQuantity).toBe(4);
 
     // 2. Create payment
     const payRes = await request(ctx.app)
-      .post(`/payments?orderId=${orderId}`)
+      .post(`/api/payments?orderId=${orderId}`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
     expect(payRes.body.amount).toBe(300000); // paise
@@ -91,7 +91,7 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
     const sig = signRazorpay(rpOrderId, rpPaymentId);
 
     const verifyRes = await request(ctx.app)
-      .post("/payments/verify")
+      .post("/api/payments/verify")
       .set("Authorization", `Bearer ${userToken}`)
       .send({
         razorpayOrderId: rpOrderId,
@@ -103,12 +103,12 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
     expect(verifyRes.body.payment.paymentStatus).toBe("SUCCESS");
 
     // Stock is now 4 - 2 = 2
-    const afterPayProd = await request(ctx.app).get(`/products/${productId}`).expect(200);
+    const afterPayProd = await request(ctx.app).get(`/api/products/${productId}`).expect(200);
     expect(afterPayProd.body.sizeLQuantity).toBe(2);
 
     // 4. Idempotent second verify does NOT deduct stock again
     const verifyRes2 = await request(ctx.app)
-      .post("/payments/verify")
+      .post("/api/payments/verify")
       .set("Authorization", `Bearer ${userToken}`)
       .send({
         razorpayOrderId: rpOrderId,
@@ -118,58 +118,58 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
       .expect(200);
     expect(verifyRes2.body.success).toBe(true);
     expect(verifyRes2.body.message).toContain("idempotent");
-    const afterIdempotent = await request(ctx.app).get(`/products/${productId}`).expect(200);
+    const afterIdempotent = await request(ctx.app).get(`/api/products/${productId}`).expect(200);
     expect(afterIdempotent.body.sizeLQuantity).toBe(2);
 
     // 5. Intruder cannot view order or payment
     await request(ctx.app)
-      .get(`/orders/${orderId}`)
+      .get(`/api/orders/${orderId}`)
       .set("Authorization", `Bearer ${otherToken}`)
       .expect(500);
     await request(ctx.app)
-      .get(`/payments/order/${orderId}`)
+      .get(`/api/payments/order/${orderId}`)
       .set("Authorization", `Bearer ${otherToken}`)
       .expect(500);
 
     // 6. Owner fetches my orders & my payments
     const myOrders = await request(ctx.app)
-      .get("/orders/my")
+      .get("/api/orders/my")
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
     expect(myOrders.body).toHaveLength(1);
     expect(myOrders.body[0].orderStatus).toBe("ORDERED");
 
     const myPayments = await request(ctx.app)
-      .get("/payments/my")
+      .get("/api/payments/my")
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
     expect(myPayments.body).toHaveLength(1);
 
     // 7. Cancel paid order -> refunds via Razorpay and restores stock back to 4
     const cancelRes = await request(ctx.app)
-      .put(`/orders/${orderId}/cancel`)
+      .put(`/api/orders/${orderId}/cancel`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
     expect(cancelRes.body.orderStatus).toBe("CANCELLED");
 
-    const restoredProd = await request(ctx.app).get(`/products/${productId}`).expect(200);
+    const restoredProd = await request(ctx.app).get(`/api/products/${productId}`).expect(200);
     expect(restoredProd.body.sizeLQuantity).toBe(4);
   });
 
   it("handles invalid signature by marking payment & order FAILED, and supports admin refund & soft delete protection", async () => {
     const orderRes = await request(ctx.app)
-      .post(`/orders?addressId=${addressId}`)
+      .post(`/api/orders?addressId=${addressId}`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
 
     const payRes = await request(ctx.app)
-      .post(`/payments?orderId=${orderRes.body.id}`)
+      .post(`/api/payments?orderId=${orderRes.body.id}`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
 
     // Invalid signature -> 200 with success: false
     const badVerify = await request(ctx.app)
-      .post("/payments/verify")
+      .post("/api/payments/verify")
       .set("Authorization", `Bearer ${userToken}`)
       .send({
         razorpayOrderId: payRes.body.razorpayOrderId,
@@ -181,22 +181,22 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
     expect(badVerify.body.payment.paymentStatus).toBe("FAILED");
 
     const failedOrder = await request(ctx.app)
-      .get(`/orders/${orderRes.body.id}`)
+      .get(`/api/orders/${orderRes.body.id}`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
     expect(failedOrder.body.orderStatus).toBe("FAILED");
 
     // Now place a second order, pay & verify, then test admin refund
     const order2 = await request(ctx.app)
-      .post(`/orders?addressId=${addressId}`)
+      .post(`/api/orders?addressId=${addressId}`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
     const pay2 = await request(ctx.app)
-      .post(`/payments?orderId=${order2.body.id}`)
+      .post(`/api/payments?orderId=${order2.body.id}`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(200);
     await request(ctx.app)
-      .post("/payments/verify")
+      .post("/api/payments/verify")
       .set("Authorization", `Bearer ${userToken}`)
       .send({
         razorpayOrderId: pay2.body.razorpayOrderId,
@@ -207,33 +207,33 @@ describe("Orders & Payments API (/orders, /payments, /admin/orders)", () => {
 
     // Non-admin cannot refund -> 403
     await request(ctx.app)
-      .post(`/admin/orders/${order2.body.id}/refund`)
+      .post(`/api/admin/orders/${order2.body.id}/refund`)
       .set("Authorization", `Bearer ${userToken}`)
       .expect(403);
 
     // Cannot delete active ORDERED order -> 500
     await request(ctx.app)
-      .delete(`/orders/${order2.body.id}`)
+      .delete(`/api/orders/${order2.body.id}`)
       .set("Authorization", `Bearer ${adminToken}`)
       .expect(500);
 
     // Admin refunds order2 -> restores stock from 2 back to 4
     const refundRes = await request(ctx.app)
-      .post(`/admin/orders/${order2.body.id}/refund`)
+      .post(`/api/admin/orders/${order2.body.id}/refund`)
       .set("Authorization", `Bearer ${adminToken}`)
       .expect(200);
     expect(refundRes.body.orderStatus).toBe("CANCELLED");
 
-    const prodAfterRefund = await request(ctx.app).get(`/products/${productId}`).expect(200);
+    const prodAfterRefund = await request(ctx.app).get(`/api/products/${productId}`).expect(200);
     expect(prodAfterRefund.body.sizeLQuantity).toBe(4);
 
     // Deleting a product referenced by historical order triggers soft-delete (deactivate) instead of 500
     await request(ctx.app)
-      .delete(`/products/${productId}`)
+      .delete(`/api/products/${productId}`)
       .set("Authorization", `Bearer ${adminToken}`)
       .expect(200);
 
-    const softDeleted = await request(ctx.app).get(`/products/${productId}`).expect(200);
+    const softDeleted = await request(ctx.app).get(`/api/products/${productId}`).expect(200);
     expect(softDeleted.body.isActive).toBe(false);
     expect(softDeleted.body.quantity).toBe(0);
   });
