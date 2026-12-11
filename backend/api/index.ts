@@ -3,15 +3,21 @@ import { buildPgDependencies } from "../src/container";
 import { createApp } from "../src/app";
 
 const deps = buildPgDependencies();
-let adminInitialized = false;
+let adminInitPromise: Promise<void> | null = null;
 
 async function ensureAdminInitialized(): Promise<void> {
-  if (!adminInitialized) {
-    adminInitialized = true;
-    await initializeAdminUser(deps.userRepository);
+  if (!adminInitPromise) {
+    adminInitPromise = initializeAdminUser(deps.userRepository).catch((err) => {
+      adminInitPromise = null;
+      throw err;
+    });
   }
+  await adminInitPromise;
 }
 
-const app = createApp(deps, ensureAdminInitialized);
+const app = createApp(deps, async () => {
+  // Only block on admin seed for auth/admin routes; trigger non-blocking warm-up otherwise
+  void ensureAdminInitialized().catch(() => {});
+});
 
 export default app;

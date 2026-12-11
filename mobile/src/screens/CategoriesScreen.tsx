@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   FlatList,
   Image,
-  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,13 +14,16 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { extractApiError } from "../api/client";
 import { mobileApi, PickedMediaFile } from "../api/services";
 import { BrandHeader } from "../components/BrandHeader";
 import { COLORS } from "../theme";
 import { CategoryDTO } from "../types";
+import {
+  pickMediaFromLibrary,
+  recoverPendingPickedMedia,
+} from "../utils/mediaPicker";
 
 export function CategoriesScreen() {
   const queryClient = useQueryClient();
@@ -34,6 +37,24 @@ export function CategoriesScreen() {
   const [parentId, setParentId] = useState<number | null>(null);
   const [existingImg, setExistingImg] = useState("");
   const [pickedFile, setPickedFile] = useState<PickedMediaFile | null>(null);
+  const [pickingImage, setPickingImage] = useState(false);
+
+  useEffect(() => {
+    recoverPendingPickedMedia().then((recovered) => {
+      if (recovered[0]) {
+        setPickedFile(recovered[0]);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setModalOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [modalOpen]);
 
   const categoriesQuery = useQuery({
     queryKey: ["mobile-categories", activeOnly],
@@ -94,18 +115,17 @@ export function CategoriesScreen() {
   };
 
   const pickImage = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission required", "Allow photo library access.");
-      return;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.85,
-    });
-    if (!res.canceled && res.assets[0]) {
-      const a = res.assets[0];
-      setPickedFile({ uri: a.uri, fileName: a.fileName, mimeType: a.mimeType });
+    if (pickingImage) return;
+    setPickingImage(true);
+    try {
+      const files = await pickMediaFromLibrary({ kind: "image", multiple: false });
+      if (files[0]) {
+        setPickedFile(files[0]);
+      }
+    } catch (err) {
+      Alert.alert("Image Picker Error", extractApiError(err, "Could not select image."));
+    } finally {
+      setPickingImage(false);
     }
   };
 
@@ -134,6 +154,101 @@ export function CategoriesScreen() {
         c.name.toLowerCase().includes(q) ||
         allCats.some((sub) => sub.parentId === c.id && sub.name.toLowerCase().includes(q)))
   );
+
+  if (modalOpen) {
+    return (
+      <View style={styles.root}>
+        <BrandHeader subtitle={editing ? "EDIT CATEGORY" : "NEW CATEGORY"} />
+        <View style={styles.modalHeader}>
+          <TouchableOpacity
+            onPress={() => setModalOpen(false)}
+            style={styles.backBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="arrow-back" size={20} color={COLORS.ink} />
+            <Text style={styles.backBtnText}>BACK</Text>
+          </TouchableOpacity>
+          <Text style={styles.modalTitle} numberOfLines={1}>
+            {editing ? "EDIT CATEGORY" : parentId ? "SUBCATEGORY" : "NEW CATEGORY"}
+          </Text>
+          <TouchableOpacity
+            onPress={() => setModalOpen(false)}
+            style={styles.closeBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="close" size={22} color={COLORS.ink} />
+          </TouchableOpacity>
+        </View>
+        <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
+          <Text style={styles.fieldLabel}>NAME *</Text>
+          <TextInput value={name} onChangeText={setName} style={styles.input} placeholder="e.g. Men, Shirts" />
+
+          <Text style={styles.fieldLabel}>DESCRIPTION</Text>
+          <TextInput
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            style={[styles.input, { height: 76, paddingTop: 10 }]}
+          />
+
+          <TouchableOpacity
+            onPress={pickImage}
+            disabled={pickingImage}
+            style={styles.pickBtn}
+          >
+            {pickingImage ? (
+              <ActivityIndicator size="small" color={COLORS.ink} />
+            ) : (
+              <Ionicons name="image-outline" size={18} color={COLORS.ink} />
+            )}
+            <Text style={styles.pickBtnText}>
+              {pickingImage
+                ? "OPENING GALLERY..."
+                : pickedFile || existingImg
+                ? "CHANGE CATEGORY IMAGE"
+                : "SELECT CATEGORY IMAGE"}
+            </Text>
+          </TouchableOpacity>
+
+          {pickedFile && (
+            <Text style={styles.selectedHint}>
+              New image selected — ready to upload
+            </Text>
+          )}
+
+          {(pickedFile?.uri || existingImg) ? (
+            <Image
+              key={pickedFile?.uri || existingImg}
+              source={{ uri: pickedFile?.uri || existingImg }}
+              style={styles.preview}
+              resizeMode="cover"
+            />
+          ) : null}
+
+          <View style={styles.footerActions}>
+            <TouchableOpacity
+              onPress={() => setModalOpen(false)}
+              disabled={saveMutation.isPending}
+              style={styles.cancelBtn}
+            >
+              <Text style={styles.cancelBtnText}>CANCEL</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => saveMutation.mutate()}
+              disabled={saveMutation.isPending}
+              style={[styles.saveBtn, { flex: 1, marginTop: 0 }]}
+            >
+              {saveMutation.isPending ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.saveBtnText}>SAVE</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -278,57 +393,6 @@ export function CategoriesScreen() {
         }}
       />
 
-      <Modal visible={modalOpen} animationType="slide">
-        <View style={styles.modalRoot}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>
-              {editing ? "EDIT CATEGORY" : parentId ? "CREATE SUBCATEGORY" : "CREATE CATEGORY"}
-            </Text>
-            <TouchableOpacity onPress={() => setModalOpen(false)}>
-              <Ionicons name="close" size={24} color={COLORS.ink} />
-            </TouchableOpacity>
-          </View>
-          <ScrollView contentContainerStyle={styles.modalBody}>
-            <Text style={styles.fieldLabel}>NAME *</Text>
-            <TextInput value={name} onChangeText={setName} style={styles.input} placeholder="e.g. Men, Shirts" />
-
-            <Text style={styles.fieldLabel}>DESCRIPTION</Text>
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              style={[styles.input, { height: 76, paddingTop: 10 }]}
-            />
-
-            <TouchableOpacity onPress={pickImage} style={styles.pickBtn}>
-              <Ionicons name="image-outline" size={18} color={COLORS.ink} />
-              <Text style={styles.pickBtnText}>
-                {pickedFile || existingImg ? "CHANGE CATEGORY IMAGE" : "SELECT CATEGORY IMAGE"}
-              </Text>
-            </TouchableOpacity>
-
-            {(pickedFile?.uri || existingImg) ? (
-              <Image
-                source={{ uri: pickedFile?.uri || existingImg }}
-                style={styles.preview}
-                resizeMode="cover"
-              />
-            ) : null}
-
-            <TouchableOpacity
-              onPress={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending}
-              style={styles.saveBtn}
-            >
-              {saveMutation.isPending ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.saveBtnText}>SAVE</Text>
-              )}
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -359,14 +423,24 @@ const styles = StyleSheet.create({
   subRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 12, borderTopWidth: 1, borderTopColor: "#F3F4F6" },
   subName: { fontSize: 14, fontWeight: "500", color: COLORS.ink },
   modalRoot: { flex: 1, backgroundColor: COLORS.surface, paddingTop: 44 },
-  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  modalTitle: { fontSize: 14, fontWeight: "700", letterSpacing: 1.5 },
+  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  backBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4, paddingRight: 8 },
+  backBtnText: { fontSize: 11, fontWeight: "700", letterSpacing: 1, color: COLORS.ink },
+  closeBtn: { padding: 4 },
+  modalTitle: { fontSize: 13, fontWeight: "700", letterSpacing: 1.4, color: COLORS.ink },
+  footerActions: { flexDirection: "row", gap: 10, marginTop: 20 },
+  cancelBtn: { borderWidth: 1, borderColor: COLORS.border, height: 46, paddingHorizontal: 18, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.surface },
+  cancelBtnText: { fontSize: 11, fontWeight: "700", letterSpacing: 1.2, color: COLORS.ink },
   modalBody: { padding: 16 },
   fieldLabel: { fontSize: 10, fontWeight: "700", letterSpacing: 1.2, color: COLORS.muted, marginBottom: 6, marginTop: 10 },
   input: { borderWidth: 1, borderColor: "#D1D5DB", height: 42, paddingHorizontal: 10, fontSize: 14 },
   pickBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1, borderStyle: "dashed", borderColor: COLORS.ink, padding: 14, marginTop: 14 },
   pickBtnText: { fontSize: 11, fontWeight: "700", letterSpacing: 1 },
-  preview: { width: "100%", height: 180, marginTop: 12 },
+  pickerAltRow: { flexDirection: "row", gap: 8, marginTop: 8 },
+  pickerAltBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 10, backgroundColor: COLORS.surface },
+  pickerAltText: { fontSize: 10, fontWeight: "700", letterSpacing: 1, color: COLORS.ink },
+  selectedHint: { fontSize: 11, color: COLORS.emerald, fontWeight: "600", marginTop: 8 },
+  preview: { width: "100%", height: 180, marginTop: 12, backgroundColor: COLORS.surfaceMuted, borderWidth: 1, borderColor: COLORS.border },
   saveBtn: { backgroundColor: COLORS.black, height: 46, alignItems: "center", justifyContent: "center", marginTop: 20 },
   saveBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", letterSpacing: 1.5 },
 });

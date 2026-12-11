@@ -69,7 +69,7 @@ export default function CategoryPage({ params }: { params: Promise<{ name: strin
                 {/* Image frame */}
                 <div className="relative aspect-[3/4] overflow-hidden bg-gray-50 mb-6">
                   <Image
-                    src={getCloudinaryUrl(product.imageUrls?.[0]) || "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?q=80&w=1620&auto=format&fit=crop"}
+                    src={getCloudinaryUrl(product.imageUrls?.[0], { width: 600 }) || "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?q=80&w=1620&auto=format&fit=crop"}
                     alt={product.name}
                     fill
                     className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"

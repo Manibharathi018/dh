@@ -4,8 +4,8 @@
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "export:android": "expo export --platform android"
@@ -19,6 +19,7 @@
     "expo": "~53.0.9",
     "expo-asset": "~11.1.7",
     "expo-constants": "~17.1.6",
+    "expo-font": "~13.3.2",
     "expo-image-picker": "~16.1.4",
     "expo-secure-store": "~14.2.3",
     "expo-status-bar": "~2.2.3",

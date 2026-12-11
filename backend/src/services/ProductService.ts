@@ -128,6 +128,9 @@ export class ProductService {
   }
 
   public async addProductImages(id: number, files: Buffer[]): Promise<ProductDTO> {
+    if (!files || files.length === 0) {
+      throw new IllegalArgumentException("At least one image file is required");
+    }
     const product = await this.productRepository.findById(id);
     if (!product) {
       throw new ProductNotFoundException("Product not found");

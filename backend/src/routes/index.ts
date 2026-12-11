@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import multer from "multer";
 import { AddressController } from "../controllers/AddressController";
 import { AdminOrderController } from "../controllers/AdminOrderController";
@@ -14,6 +14,13 @@ import { ProductController } from "../controllers/ProductController";
 import { requireAdmin, requireAuth } from "../middleware/authorize";
 
 const upload = multer({ storage: multer.memoryStorage() });
+
+function publicCache(seconds = 60, swr = 300) {
+  return (_req: Request, res: Response, next: NextFunction): void => {
+    res.setHeader("Cache-Control", `public, s-maxage=${seconds}, stale-while-revalidate=${swr}`);
+    next();
+  };
+}
 
 export interface AppControllers {
   authController: AuthController;
@@ -49,11 +56,11 @@ export function createApiRouter(c: AppControllers): Router {
   // Product Routes (/products/**)
   // Static paths before /:id! Public reads + filter; ADMIN for writes.
   // =========================================================================
-  router.get("/products", c.productController.getAllProducts);
-  router.get("/products/search", c.productController.searchProducts);
-  router.get("/products/category/:category", c.productController.getProductsByCategory);
-  router.get("/products/featured", c.productController.getFeaturedProducts);
-  router.get("/products/recent", c.productController.getRecentProducts);
+  router.get("/products", publicCache(60, 300), c.productController.getAllProducts);
+  router.get("/products/search", publicCache(30, 120), c.productController.searchProducts);
+  router.get("/products/category/:category", publicCache(60, 300), c.productController.getProductsByCategory);
+  router.get("/products/featured", publicCache(60, 300), c.productController.getFeaturedProducts);
+  router.get("/products/recent", publicCache(60, 300), c.productController.getRecentProducts);
   router.post("/products/filter", c.productController.filterProducts);
 
   router.get("/products/stats/total", c.productController.getTotalProducts);
@@ -86,10 +93,10 @@ export function createApiRouter(c: AppControllers): Router {
   // =========================================================================
   // Category Routes (/categories/**)
   // =========================================================================
-  router.get("/categories/page", c.categoryController.getAllCategoriesPaged);
-  router.get("/categories/active", c.categoryController.getActiveCategories);
-  router.get("/categories", c.categoryController.getAllCategories);
-  router.get("/categories/:id", c.categoryController.getCategoryById);
+  router.get("/categories/page", publicCache(60, 300), c.categoryController.getAllCategoriesPaged);
+  router.get("/categories/active", publicCache(60, 300), c.categoryController.getActiveCategories);
+  router.get("/categories", publicCache(60, 300), c.categoryController.getAllCategories);
+  router.get("/categories/:id", publicCache(60, 300), c.categoryController.getCategoryById);
 
   router.post("/categories", requireAdmin, c.categoryController.createCategory);
   router.put("/categories/:id", requireAdmin, c.categoryController.updateCategory);
@@ -139,9 +146,9 @@ export function createApiRouter(c: AppControllers): Router {
   // =========================================================================
   // Media Content Routes (/media/** public, /admin/media/** ADMIN)
   // =========================================================================
-  router.get("/media/banners", c.mediaContentController.getBanners);
-  router.get("/media/review-videos", c.mediaContentController.getReviewVideos);
-  router.get("/media/experience-collection", c.mediaContentController.getExperienceCollection);
+  router.get("/media/banners", publicCache(60, 300), c.mediaContentController.getBanners);
+  router.get("/media/review-videos", publicCache(60, 300), c.mediaContentController.getReviewVideos);
+  router.get("/media/experience-collection", publicCache(60, 300), c.mediaContentController.getExperienceCollection);
 
   router.post("/admin/media/banner", requireAdmin, c.mediaContentController.addBanner);
   router.post("/admin/media/review-video", requireAdmin, c.mediaContentController.addReviewVideo);

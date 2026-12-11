@@ -64,8 +64,13 @@ export function createAuthMiddleware(jwtUtils: JwtUtils, userRepository: IUserRe
         }
       }
 
-      // If anonymous, verify / generate guest_id cookie matching AuthFilter.java
-      if (!req.user) {
+      // Only mint a guest_id cookie for non-GET requests or cart routes so public GETs stay CDN-cacheable
+      const needsGuestCookie =
+        req.path.startsWith("/api/cart") ||
+        req.path.startsWith("/cart") ||
+        (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS");
+
+      if (!req.user && needsGuestCookie) {
         const existingGuestId = getGuestIdFromRequest(req);
         if (!existingGuestId) {
           const guestId = crypto.randomUUID();

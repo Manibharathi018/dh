@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   FlatList,
   Image,
   Modal,
@@ -15,13 +16,16 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { extractApiError } from "../api/client";
 import { mobileApi, PickedMediaFile } from "../api/services";
 import { BrandHeader } from "../components/BrandHeader";
 import { COLORS } from "../theme";
 import { CategoryDTO, ProductDTO } from "../types";
+import {
+  pickMediaFromLibrary,
+  recoverPendingPickedMedia,
+} from "../utils/mediaPicker";
 
 type CatalogMode = "ALL" | "FEATURED" | "RECENT" | "FILTERED";
 
@@ -50,7 +54,24 @@ export function ProductsScreen() {
   const [sizeMap, setSizeMap] = useState<Record<string, string>>({});
   const [existingImages, setExistingImages] = useState<string[]>([]);
   const [pickedFiles, setPickedFiles] = useState<PickedMediaFile[]>([]);
-  const [uploadViaServer, setUploadViaServer] = useState(false);
+  const [pickingImages, setPickingImages] = useState(false);
+
+  useEffect(() => {
+    recoverPendingPickedMedia().then((recovered) => {
+      if (recovered.length > 0) {
+        setPickedFiles((prev) => [...prev, ...recovered]);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setEditorOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [editorOpen]);
 
   // Detail modal
   const [detailProduct, setDetailProduct] = useState<ProductDTO | null>(null);
@@ -99,12 +120,19 @@ export function ProductsScreen() {
       if (!categoryName.trim()) throw new Error("Select a category.");
 
       let uploadedUrls: string[] = [];
-      if (!uploadViaServer && pickedFiles.length > 0) {
-        uploadedUrls = await Promise.all(
-          pickedFiles.map((f) =>
-            mobileApi.uploadPickedMediaToCloudinary(f, "dhanya/products", "image")
-          )
-        );
+      let fallbackToBackendUpload = false;
+
+      if (pickedFiles.length > 0) {
+        try {
+          uploadedUrls = await Promise.all(
+            pickedFiles.map((f) =>
+              mobileApi.uploadPickedMediaToCloudinary(f, "dhanya/products", "image")
+            )
+          );
+        } catch {
+          // If direct signed Cloudinary upload fails, handle via backend after saving product
+          fallbackToBackendUpload = true;
+        }
       }
 
       const combinedImages = [...existingImages, ...uploadedUrls].filter(Boolean).join(",");
@@ -150,7 +178,7 @@ export function ProductsScreen() {
         ? await mobileApi.updateProduct(payload)
         : await mobileApi.createProduct(payload);
 
-      if (uploadViaServer && pickedFiles.length > 0 && saved.id) {
+      if (fallbackToBackendUpload && pickedFiles.length > 0 && saved.id) {
         return mobileApi.uploadProductImagesDirectToBackend(saved.id, pickedFiles);
       }
       return saved;
@@ -225,25 +253,17 @@ export function ProductsScreen() {
   };
 
   const pickImages = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission required", "Allow photo library access to pick images.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      quality: 0.85,
-    });
-    if (!result.canceled && result.assets.length > 0) {
-      setPickedFiles((prev) => [
-        ...prev,
-        ...result.assets.map((a) => ({
-          uri: a.uri,
-          fileName: a.fileName,
-          mimeType: a.mimeType,
-        })),
-      ]);
+    if (pickingImages) return;
+    setPickingImages(true);
+    try {
+      const files = await pickMediaFromLibrary({ kind: "image", multiple: true });
+      if (files.length > 0) {
+        setPickedFiles((prev) => [...prev, ...files]);
+      }
+    } catch (err) {
+      Alert.alert("Image Picker Error", extractApiError(err, "Could not select images."));
+    } finally {
+      setPickingImages(false);
     }
   };
 
@@ -258,6 +278,213 @@ export function ProductsScreen() {
 
   const products = useMemo(() => productsQuery.data || [], [productsQuery.data]);
   const categories = categoriesQuery.data || [];
+
+  if (editorOpen) {
+    return (
+      <View style={styles.root}>
+        <BrandHeader subtitle={editing ? `EDIT #${editing.id}` : "ADD PRODUCT"} />
+        <View style={styles.modalHeader}>
+          <TouchableOpacity
+            onPress={() => setEditorOpen(false)}
+            style={styles.backBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="arrow-back" size={20} color={COLORS.ink} />
+            <Text style={styles.backBtnText}>BACK</Text>
+          </TouchableOpacity>
+          <Text style={styles.modalTitle} numberOfLines={1}>
+            {editing ? `EDIT #${editing.id}` : "NEW PRODUCT"}
+          </Text>
+          <TouchableOpacity
+            onPress={() => setEditorOpen(false)}
+            style={styles.closeBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="close" size={22} color={COLORS.ink} />
+          </TouchableOpacity>
+        </View>
+        <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
+          <Text style={styles.fieldLabel}>CATEGORY *</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+            {categories.map((c: CategoryDTO) => (
+              <TouchableOpacity
+                key={c.id ?? c.name}
+                onPress={() => setCategoryName(c.name)}
+                style={[styles.pill, categoryName === c.name && styles.pillActive]}
+              >
+                <Text style={[styles.pillText, categoryName === c.name && styles.pillTextActive]}>
+                  {c.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <Text style={styles.fieldLabel}>PRODUCT NAME *</Text>
+          <TextInput value={name} onChangeText={setName} style={styles.input} placeholder="Shirt name" />
+
+          <Text style={styles.fieldLabel}>BRAND</Text>
+          <TextInput value={brand} onChangeText={setBrand} style={styles.input} placeholder="Dhanya" />
+
+          <View style={styles.row2}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>PRICE (₹) *</Text>
+              <TextInput
+                value={price}
+                onChangeText={setPrice}
+                keyboardType="numeric"
+                style={styles.input}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>DISCOUNT (%)</Text>
+              <TextInput
+                value={discount}
+                onChangeText={setDiscount}
+                keyboardType="numeric"
+                style={styles.input}
+              />
+            </View>
+          </View>
+
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Featured on Homepage</Text>
+            <Switch value={featured} onValueChange={setFeatured} />
+          </View>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Clothing Sizes (S - 4XL)</Text>
+            <Switch
+              value={hasDressSizes}
+              onValueChange={(v) => {
+                setHasDressSizes(v);
+                if (v) setHasShoeSizes(false);
+              }}
+            />
+          </View>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Shoe Sizes (7 - 13)</Text>
+            <Switch
+              value={hasShoeSizes}
+              onValueChange={(v) => {
+                setHasShoeSizes(v);
+                if (v) setHasDressSizes(false);
+              }}
+            />
+          </View>
+
+          {hasDressSizes || hasShoeSizes ? (
+            <View style={styles.sizeGrid}>
+              {(hasDressSizes ? DRESS_SIZES : SHOE_SIZES).map((sz) => (
+                <View key={sz} style={styles.sizeCell}>
+                  <Text style={styles.sizeLabel}>{sz}</Text>
+                  <TextInput
+                    value={sizeMap[sz] || "0"}
+                    onChangeText={(val) => setSizeMap((prev) => ({ ...prev, [sz]: val }))}
+                    keyboardType="numeric"
+                    style={styles.sizeInput}
+                  />
+                </View>
+              ))}
+            </View>
+          ) : (
+            <>
+              <Text style={styles.fieldLabel}>STOCK QUANTITY *</Text>
+              <TextInput
+                value={quantity}
+                onChangeText={setQuantity}
+                keyboardType="numeric"
+                style={styles.input}
+              />
+            </>
+          )}
+
+          <Text style={styles.fieldLabel}>DESCRIPTION</Text>
+          <TextInput
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            numberOfLines={3}
+            style={[styles.input, { height: 80, textAlignVertical: "top", paddingTop: 10 }]}
+          />
+
+          <TouchableOpacity
+            onPress={pickImages}
+            disabled={pickingImages}
+            style={styles.pickBtn}
+          >
+            {pickingImages ? (
+              <ActivityIndicator size="small" color={COLORS.ink} />
+            ) : (
+              <Ionicons name="cloud-upload-outline" size={18} color={COLORS.ink} />
+            )}
+            <Text style={styles.pickBtnText}>
+              {pickingImages
+                ? "OPENING GALLERY..."
+                : `PICK PRODUCT IMAGES (${existingImages.length + pickedFiles.length})`}
+            </Text>
+          </TouchableOpacity>
+
+          {pickedFiles.length > 0 && (
+            <Text style={styles.selectedHint}>
+              {pickedFiles.length} new image{pickedFiles.length > 1 ? "s" : ""} selected — tap ✕ to remove
+            </Text>
+          )}
+
+          {(existingImages.length > 0 || pickedFiles.length > 0) && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginVertical: 10 }}
+            >
+              {existingImages.map((url, idx) => (
+                <TouchableOpacity
+                  key={`ex-${idx}-${url}`}
+                  onPress={() =>
+                    setExistingImages((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                  style={styles.previewWrap}
+                >
+                  <Image source={{ uri: url }} style={styles.previewImg} resizeMode="cover" />
+                  <Text style={styles.removeTag}>✕</Text>
+                </TouchableOpacity>
+              ))}
+              {pickedFiles.map((f, idx) => (
+                <TouchableOpacity
+                  key={`pk-${idx}-${f.uri}`}
+                  onPress={() => setPickedFiles((prev) => prev.filter((_, i) => i !== idx))}
+                  style={styles.previewWrap}
+                >
+                  <Image source={{ uri: f.uri }} style={styles.previewImg} resizeMode="cover" />
+                  <Text style={styles.newTag}>NEW</Text>
+                  <Text style={styles.removeTag}>✕</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+
+          <View style={styles.footerActions}>
+            <TouchableOpacity
+              onPress={() => setEditorOpen(false)}
+              disabled={saveMutation.isPending}
+              style={styles.cancelBtn}
+            >
+              <Text style={styles.cancelBtnText}>CANCEL</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => saveMutation.mutate()}
+              disabled={saveMutation.isPending}
+              style={[styles.saveBtn, { flex: 1, marginTop: 0 }]}
+            >
+              {saveMutation.isPending ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.saveBtnText}>SAVE PRODUCT</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -453,172 +680,6 @@ export function ProductsScreen() {
         }}
       />
 
-      {/* Add/Edit Modal */}
-      <Modal visible={editorOpen} animationType="slide">
-        <View style={styles.modalRoot}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>
-              {editing ? `EDIT PRODUCT #${editing.id}` : "ADD NEW PRODUCT"}
-            </Text>
-            <TouchableOpacity onPress={() => setEditorOpen(false)}>
-              <Ionicons name="close" size={24} color={COLORS.ink} />
-            </TouchableOpacity>
-          </View>
-          <ScrollView contentContainerStyle={styles.modalBody}>
-            <Text style={styles.fieldLabel}>CATEGORY *</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              {categories.map((c: CategoryDTO) => (
-                <TouchableOpacity
-                  key={c.id ?? c.name}
-                  onPress={() => setCategoryName(c.name)}
-                  style={[styles.pill, categoryName === c.name && styles.pillActive]}
-                >
-                  <Text style={[styles.pillText, categoryName === c.name && styles.pillTextActive]}>
-                    {c.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            <Text style={styles.fieldLabel}>PRODUCT NAME *</Text>
-            <TextInput value={name} onChangeText={setName} style={styles.input} placeholder="Shirt name" />
-
-            <Text style={styles.fieldLabel}>BRAND</Text>
-            <TextInput value={brand} onChangeText={setBrand} style={styles.input} placeholder="Dhanya" />
-
-            <View style={styles.row2}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>PRICE (₹) *</Text>
-                <TextInput
-                  value={price}
-                  onChangeText={setPrice}
-                  keyboardType="numeric"
-                  style={styles.input}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>DISCOUNT (%)</Text>
-                <TextInput
-                  value={discount}
-                  onChangeText={setDiscount}
-                  keyboardType="numeric"
-                  style={styles.input}
-                />
-              </View>
-            </View>
-
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Featured on Homepage</Text>
-              <Switch value={featured} onValueChange={setFeatured} />
-            </View>
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Clothing Sizes (S - 4XL)</Text>
-              <Switch
-                value={hasDressSizes}
-                onValueChange={(v) => {
-                  setHasDressSizes(v);
-                  if (v) setHasShoeSizes(false);
-                }}
-              />
-            </View>
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Shoe Sizes (7 - 13)</Text>
-              <Switch
-                value={hasShoeSizes}
-                onValueChange={(v) => {
-                  setHasShoeSizes(v);
-                  if (v) setHasDressSizes(false);
-                }}
-              />
-            </View>
-
-            {hasDressSizes || hasShoeSizes ? (
-              <View style={styles.sizeGrid}>
-                {(hasDressSizes ? DRESS_SIZES : SHOE_SIZES).map((sz) => (
-                  <View key={sz} style={styles.sizeCell}>
-                    <Text style={styles.sizeLabel}>{sz}</Text>
-                    <TextInput
-                      value={sizeMap[sz] || "0"}
-                      onChangeText={(val) => setSizeMap((prev) => ({ ...prev, [sz]: val }))}
-                      keyboardType="numeric"
-                      style={styles.sizeInput}
-                    />
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <>
-                <Text style={styles.fieldLabel}>STOCK QUANTITY *</Text>
-                <TextInput
-                  value={quantity}
-                  onChangeText={setQuantity}
-                  keyboardType="numeric"
-                  style={styles.input}
-                />
-              </>
-            )}
-
-            <Text style={styles.fieldLabel}>DESCRIPTION</Text>
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              numberOfLines={3}
-              style={[styles.input, { height: 80, textAlignVertical: "top", paddingTop: 10 }]}
-            />
-
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Upload via Backend (/products/:id/image)</Text>
-              <Switch value={uploadViaServer} onValueChange={setUploadViaServer} />
-            </View>
-
-            <TouchableOpacity onPress={pickImages} style={styles.pickBtn}>
-              <Ionicons name="cloud-upload-outline" size={18} color={COLORS.ink} />
-              <Text style={styles.pickBtnText}>
-                PICK PRODUCT IMAGES ({existingImages.length + pickedFiles.length})
-              </Text>
-            </TouchableOpacity>
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 10 }}>
-              {existingImages.map((url, idx) => (
-                <TouchableOpacity
-                  key={`ex-${idx}`}
-                  onPress={() =>
-                    setExistingImages((prev) => prev.filter((_, i) => i !== idx))
-                  }
-                  style={styles.previewWrap}
-                >
-                  <Image source={{ uri: url }} style={styles.previewImg} />
-                  <Text style={styles.removeTag}>✕</Text>
-                </TouchableOpacity>
-              ))}
-              {pickedFiles.map((f, idx) => (
-                <TouchableOpacity
-                  key={`pk-${idx}`}
-                  onPress={() => setPickedFiles((prev) => prev.filter((_, i) => i !== idx))}
-                  style={styles.previewWrap}
-                >
-                  <Image source={{ uri: f.uri }} style={styles.previewImg} />
-                  <Text style={styles.removeTag}>✕</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            <TouchableOpacity
-              onPress={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending}
-              style={styles.saveBtn}
-            >
-              {saveMutation.isPending ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.saveBtnText}>SAVE PRODUCT</Text>
-              )}
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-      </Modal>
-
       {/* Product Detail Modal */}
       <Modal visible={Boolean(detailProduct)} transparent animationType="fade">
         <View style={styles.detailBackdrop}>
@@ -674,8 +735,14 @@ const styles = StyleSheet.create({
   miniActionText: { fontSize: 10, fontWeight: "700", color: COLORS.ink },
   deleteAction: { borderColor: "#FECACA", backgroundColor: COLORS.dangerBg },
   modalRoot: { flex: 1, backgroundColor: COLORS.surface, paddingTop: 44 },
-  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  modalTitle: { fontSize: 14, fontWeight: "700", letterSpacing: 1.5 },
+  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, backgroundColor: COLORS.surface, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  backBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4, paddingRight: 8 },
+  backBtnText: { fontSize: 11, fontWeight: "700", letterSpacing: 1, color: COLORS.ink },
+  closeBtn: { padding: 4 },
+  modalTitle: { fontSize: 13, fontWeight: "700", letterSpacing: 1.4, color: COLORS.ink },
+  footerActions: { flexDirection: "row", gap: 10, marginTop: 18 },
+  cancelBtn: { borderWidth: 1, borderColor: COLORS.border, height: 46, paddingHorizontal: 18, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.surface },
+  cancelBtnText: { fontSize: 11, fontWeight: "700", letterSpacing: 1.2, color: COLORS.ink },
   modalBody: { padding: 16, paddingBottom: 48 },
   fieldLabel: { fontSize: 10, fontWeight: "700", letterSpacing: 1.2, color: COLORS.muted, marginBottom: 6, marginTop: 8 },
   input: { borderWidth: 1, borderColor: "#D1D5DB", height: 42, paddingHorizontal: 10, fontSize: 14, marginBottom: 6 },
@@ -688,8 +755,13 @@ const styles = StyleSheet.create({
   sizeInput: { fontSize: 14, fontWeight: "600", marginTop: 2, padding: 0 },
   pickBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1, borderStyle: "dashed", borderColor: COLORS.ink, padding: 14, marginTop: 10 },
   pickBtnText: { fontSize: 11, fontWeight: "700", letterSpacing: 1 },
-  previewWrap: { position: "relative", marginRight: 8 },
-  previewImg: { width: 64, height: 64 },
+  pickerAltRow: { flexDirection: "row", gap: 8, marginTop: 8 },
+  pickerAltBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 10, backgroundColor: COLORS.bg },
+  pickerAltText: { fontSize: 10, fontWeight: "700", letterSpacing: 1, color: COLORS.ink },
+  selectedHint: { fontSize: 11, color: COLORS.emerald, fontWeight: "600", marginTop: 8 },
+  previewWrap: { position: "relative", marginRight: 8, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surfaceMuted },
+  previewImg: { width: 84, height: 84, backgroundColor: COLORS.surfaceMuted },
+  newTag: { position: "absolute", bottom: 2, left: 2, backgroundColor: "rgba(0,0,0,0.75)", color: "#FFF", fontSize: 8, fontWeight: "700", paddingHorizontal: 4, paddingVertical: 1 },
   removeTag: { position: "absolute", top: 2, right: 2, backgroundColor: "rgba(0,0,0,0.8)", color: "#FFF", fontSize: 10, paddingHorizontal: 4 },
   saveBtn: { backgroundColor: COLORS.black, height: 46, alignItems: "center", justifyContent: "center", marginTop: 16 },
   saveBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", letterSpacing: 1.5 },

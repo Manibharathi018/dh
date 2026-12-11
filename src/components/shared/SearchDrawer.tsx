@@ -55,11 +55,7 @@ export default function SearchDrawer() {
       .finally(() => setIsLoadingApi(false));
   };
 
-  // Initial mount load + reload whenever drawer opens
-  useEffect(() => {
-    fetchLiveProducts();
-  }, []);
-
+  // Only fetch live products when drawer opens (avoids wasted 100-item fetch on every page load)
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";

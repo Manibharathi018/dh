@@ -1,4 +1,6 @@
+import { Platform } from "react-native";
 import { api } from "./client";
+import { useAuthStore } from "../store/useAuthStore";
 import {
   CategoryDTO,
   DashboardTotalsDTO,
@@ -28,6 +30,74 @@ export interface PickedMediaFile {
   uri: string;
   fileName?: string | null;
   mimeType?: string | null;
+}
+
+function normalizePickedFile(
+  file: PickedMediaFile,
+  fallbackName: string,
+  resourceType: "image" | "video"
+): { uri: string; name: string; type: string } {
+  const defaultExt = resourceType === "video" ? "mp4" : "jpg";
+  const defaultMime = resourceType === "video" ? "video/mp4" : "image/jpeg";
+
+  let rawUri = file.uri;
+  if (
+    Platform.OS === "android" &&
+    rawUri &&
+    !rawUri.startsWith("file://") &&
+    !rawUri.startsWith("content://") &&
+    !rawUri.startsWith("http://") &&
+    !rawUri.startsWith("https://") &&
+    !rawUri.startsWith("data:")
+  ) {
+    rawUri = `file://${rawUri}`;
+  }
+
+  let mimeType = (file.mimeType || "").trim().toLowerCase();
+  if (!mimeType || !mimeType.includes("/")) {
+    const extMatch = rawUri.split("?")[0].match(/\.([a-z0-9]+)$/i);
+    const ext = extMatch?.[1]?.toLowerCase();
+    if (ext === "png") mimeType = "image/png";
+    else if (ext === "webp") mimeType = "image/webp";
+    else if (ext === "gif") mimeType = "image/gif";
+    else if (ext === "heic" || ext === "heif") mimeType = "image/heic";
+    else if (ext === "mp4") mimeType = "video/mp4";
+    else if (ext === "mov") mimeType = "video/quicktime";
+    else mimeType = defaultMime;
+  }
+
+  let name = (file.fileName || "").trim();
+  if (!name) {
+    const uriTail = rawUri.split("?")[0].split("/").pop();
+    name = uriTail && uriTail.includes(".") ? uriTail : `${fallbackName}.${defaultExt}`;
+  }
+  if (!name.includes(".")) {
+    const ext = mimeType.split("/")[1]?.replace("jpeg", "jpg") || defaultExt;
+    name = `${name}.${ext}`;
+  }
+
+  return { uri: rawUri, name, type: mimeType };
+}
+
+async function appendFileToFormData(
+  formData: FormData,
+  fieldName: string,
+  file: PickedMediaFile,
+  fallbackName: string,
+  resourceType: "image" | "video"
+): Promise<void> {
+  const normalized = normalizePickedFile(file, fallbackName, resourceType);
+  if (Platform.OS === "web") {
+    const blobRes = await fetch(normalized.uri);
+    const blob = await blobRes.blob();
+    formData.append(fieldName, blob, normalized.name);
+    return;
+  }
+  formData.append(fieldName, {
+    uri: normalized.uri,
+    name: normalized.name,
+    type: normalized.type,
+  } as unknown as Blob);
 }
 
 export const mobileApi = {
@@ -188,18 +258,45 @@ export const mobileApi = {
     productId: number,
     files: PickedMediaFile[]
   ): Promise<ProductDTO> => {
+    if (files.length === 0) {
+      throw new Error("No images selected for upload.");
+    }
+    const { apiUrl, token } = useAuthStore.getState();
     const formData = new FormData();
-    files.forEach((f, idx) => {
-      formData.append("file", {
-        uri: f.uri,
-        name: f.fileName || `product-${idx}.jpg`,
-        type: f.mimeType || "image/jpeg",
-      } as unknown as Blob);
+    for (let idx = 0; idx < files.length; idx++) {
+      await appendFileToFormData(formData, "file", files[idx], `product-${idx}`, "image");
+    }
+
+    // Use fetch without an explicit Content-Type header so React Native / OkHttp
+    // generates the proper `multipart/form-data; boundary=...` header automatically.
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${apiUrl}/products/${productId}/image`, {
+      method: "POST",
+      headers,
+      body: formData,
     });
-    const res = await api.post<ProductDTO>(`/products/${productId}/image`, formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
-    return res.data;
+    const rawText = await res.text();
+    let parsed: ProductDTO | { message?: string } | null = null;
+    try {
+      parsed = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      parsed = null;
+    }
+    if (!res.ok) {
+      const errMsg =
+        (parsed && typeof parsed === "object" && "message" in parsed && parsed.message) ||
+        rawText ||
+        `Image upload failed (HTTP ${res.status})`;
+      throw new Error(errMsg);
+    }
+    if (!parsed || typeof parsed !== "object") {
+      throw new Error("Invalid response from server after image upload.");
+    }
+    return parsed as ProductDTO;
   },
 
   deleteProduct: async (id: number): Promise<void> => {
@@ -364,12 +461,12 @@ export const mobileApi = {
     resourceType: "image" | "video" = "image"
   ): Promise<string> => {
     const signed = await mobileApi.signMediaUpload(folder);
+    if (!signed?.cloudName || !signed?.apiKey || !signed?.signature) {
+      throw new Error("Invalid Cloudinary upload signature from server.");
+    }
+
     const formData = new FormData();
-    formData.append("file", {
-      uri: file.uri,
-      name: file.fileName || (resourceType === "video" ? "upload.mp4" : "upload.jpg"),
-      type: file.mimeType || (resourceType === "video" ? "video/mp4" : "image/jpeg"),
-    } as unknown as Blob);
+    await appendFileToFormData(formData, "file", file, "upload", resourceType);
     formData.append("api_key", signed.apiKey);
     formData.append("timestamp", String(signed.timestamp));
     formData.append("signature", signed.signature);
@@ -381,11 +478,19 @@ export const mobileApi = {
       `https://api.cloudinary.com/v1_1/${signed.cloudName}/${resourceType}/upload`,
       { method: "POST", body: formData }
     );
-    const data = await res.json();
-    if (!res.ok || !data?.secure_url) {
-      throw new Error(data?.error?.message || "Cloudinary upload failed.");
+    const rawText = await res.text();
+    let data: { secure_url?: string; error?: { message?: string } } | null = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      data = null;
     }
-    return data.secure_url as string;
+    if (!res.ok || !data?.secure_url) {
+      throw new Error(
+        data?.error?.message || rawText || `Cloudinary upload failed (HTTP ${res.status}).`
+      );
+    }
+    return data.secure_url;
   },
 
   addBanner: async (address: string): Promise<MediaContentDTO> => {

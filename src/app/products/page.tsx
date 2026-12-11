@@ -207,7 +207,7 @@ function ProductsPageContent() {
                       {/* Image frame */}
                       <div className="relative aspect-[3/4] overflow-hidden bg-gray-50 mb-4 rounded-sm shadow-sm">
                         <Image
-                          src={getCloudinaryUrl(product.imageUrls?.[0]) || "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?q=80&w=800&auto=format&fit=crop"}
+                          src={getCloudinaryUrl(product.imageUrls?.[0], { width: 600 }) || "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?q=80&w=800&auto=format&fit=crop"}
                           alt={product.name || "Product"}
                           fill
                           className="object-cover transition-transform duration-750 group-hover:scale-105"

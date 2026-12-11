@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
 import { Search, ShoppingBag, Menu, X, Heart, User } from "lucide-react";
 import { useCartStore } from "@/store/useCartStore";
@@ -25,24 +26,15 @@ export default function Navbar() {
   const wishlistCount = wishlists[userId]?.length || 0;
   const profileLink = isAuthenticated ? (user?.role === "ADMIN" ? "/admin" : "/dashboard") : "/login";
 
-  const [categories, setCategories] = useState<any[]>([]);
+  const { data: activeCategories = [] } = useQuery({
+    queryKey: ["categories-active"],
+    queryFn: categoryService.getActiveCategories,
+  });
+  const categories = activeCategories.filter((c: any) => !c.parentId);
 
   useEffect(() => {
     fetchCart();
   }, [fetchCart]);
-
-  useEffect(() => {
-    async function loadNavCategories() {
-      try {
-        const active = await categoryService.getActiveCategories();
-        const roots = (active || []).filter((c: any) => !c.parentId);
-        setCategories(roots);
-      } catch (err) {
-        console.error("Failed to load nav categories:", err);
-      }
-    }
-    loadNavCategories();
-  }, []);
 
   // Track raw scroll position to drive logo visibility
   const { scrollY } = useScroll();

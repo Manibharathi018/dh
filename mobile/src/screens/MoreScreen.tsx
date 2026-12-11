@@ -11,7 +11,6 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { extractApiError } from "../api/client";
 import { mobileApi } from "../api/services";
@@ -19,6 +18,7 @@ import { BrandHeader } from "../components/BrandHeader";
 import { useAuthStore } from "../store/useAuthStore";
 import { COLORS } from "../theme";
 import { UserDTO } from "../types";
+import { pickMediaFromLibrary } from "../utils/mediaPicker";
 
 type SubTab = "MEDIA" | "USERS" | "SETTINGS";
 type MediaKind = "banner" | "review" | "experience";
@@ -52,19 +52,15 @@ export function MoreScreen() {
 
   const uploadMediaMutation = useMutation({
     mutationFn: async () => {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) throw new Error("Media library permission is required.");
-
       const isBanner = mediaKind === "banner";
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: isBanner ? ["images"] : ["videos"],
-        quality: 0.85,
+      const files = await pickMediaFromLibrary({
+        kind: isBanner ? "image" : "video",
+        multiple: false,
       });
-      if (result.canceled || !result.assets[0]) return null;
+      if (!files[0]) return null;
 
-      const asset = result.assets[0];
       const url = await mobileApi.uploadPickedMediaToCloudinary(
-        { uri: asset.uri, fileName: asset.fileName, mimeType: asset.mimeType },
+        files[0],
         isBanner ? "dhanya/banners" : "dhanya/videos",
         isBanner ? "image" : "video"
       );

@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useLayoutEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Heart, Play, Pause, Volume2, VolumeX } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import HeroCinematicScroll from "@/components/HeroCinematicScroll";
@@ -29,7 +30,7 @@ function ProductCard({ p }: { p: Partial<Product> }) {
   const router = useRouter();
   const [isAdded, setIsAdded] = useState(false);
 
-  const mainImg = getCloudinaryUrl(p.imageUrls?.[0]);
+  const mainImg = getCloudinaryUrl(p.imageUrls?.[0], { width: 600 });
   const discount = p.discountPercentage || 0;
 
   return (
@@ -102,23 +103,11 @@ function ProductCard({ p }: { p: Partial<Product> }) {
 }
 
 function BannerSlider() {
-  const [banners, setBanners] = useState<MediaContent[]>([]);
+  const { data: banners = [], isLoading: loading } = useQuery({
+    queryKey: ["banners"],
+    queryFn: mediaService.getBanners,
+  });
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function fetchBanners() {
-      try {
-        const res = await mediaService.getBanners();
-        setBanners(res || []);
-      } catch (err) {
-        console.error("Failed to load banners:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchBanners();
-  }, []);
 
   useEffect(() => {
     if (banners.length <= 1) return;
@@ -170,7 +159,7 @@ function BannerSlider() {
           }`}
         >
           <Image
-            src={getCloudinaryUrl(b.address)}
+            src={getCloudinaryUrl(b.address, { width: 1400 })}
             alt={`Banner ${idx + 1}`}
             fill
             className="object-cover object-center"
@@ -204,22 +193,10 @@ function BannerSlider() {
 }
 
 function FeaturedProducts() {
-  const [liveProducts, setLiveProducts] = useState<Partial<Product>[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function loadFeaturedProducts() {
-      try {
-        const response = await productService.getFeaturedProducts();
-        setLiveProducts(response || []);
-      } catch (err) {
-        console.error("Failed to load featured products:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadFeaturedProducts();
-  }, []);
+  const { data: liveProducts = [], isLoading: loading } = useQuery({
+    queryKey: ["featured-products"],
+    queryFn: productService.getFeaturedProducts,
+  });
 
   if (loading) {
     return (
@@ -265,23 +242,11 @@ function FeaturedProducts() {
 }
 
 function Departments() {
-  const [liveCategories, setLiveCategories] = useState<CategoryDTO[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const catsRes = await categoryService.getActiveCategories();
-        const roots = (catsRes || []).filter(c => !c.parentId);
-        setLiveCategories(roots);
-      } catch (err) {
-        console.error("Failed to load active departments:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadData();
-  }, []);
+  const { data: activeCategories = [], isLoading: loading } = useQuery({
+    queryKey: ["categories-active"],
+    queryFn: categoryService.getActiveCategories,
+  });
+  const liveCategories = activeCategories.filter((c) => !c.parentId);
 
   if (loading) {
     return (
@@ -316,7 +281,7 @@ function Departments() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
           {liveCategories.map((c, i) => {
             const targetHref = `/category/${encodeURIComponent(c.name)}`;
-            const catImg = getCloudinaryUrl(c.imageUrl || c.address);
+            const catImg = getCloudinaryUrl(c.imageUrl || c.address, { width: 600 });
 
             return (
               <Link
@@ -347,23 +312,11 @@ function Departments() {
 }
 
 function CategoryProductsSection() {
-  const [categories, setCategories] = useState<CategoryDTO[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function loadCategories() {
-      try {
-        const res = await categoryService.getActiveCategories();
-        const roots = (res || []).filter(c => !c.parentId);
-        setCategories(roots);
-      } catch (err) {
-        console.error("Failed to load categories for product section:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadCategories();
-  }, []);
+  const { data: activeCategories = [], isLoading: loading } = useQuery({
+    queryKey: ["categories-active"],
+    queryFn: categoryService.getActiveCategories,
+  });
+  const categories = activeCategories.filter((c) => !c.parentId);
 
   if (loading) {
     return (
@@ -386,19 +339,11 @@ function CategoryProductsSection() {
 }
 
 function CategoryProductRow({ categoryName }: { categoryName: string }) {
-  const [products, setProducts] = useState<Product[]>([]);
-
-  useEffect(() => {
-    async function loadProducts() {
-      try {
-        const res = await productService.getProductsByCategory(categoryName, 0, 8);
-        setProducts(res?.content || []);
-      } catch (err) {
-        console.error(`Failed to load products for category ${categoryName}:`, err);
-      }
-    }
-    loadProducts();
-  }, [categoryName]);
+  const { data: productsData } = useQuery({
+    queryKey: ["category-products-row", categoryName],
+    queryFn: () => productService.getProductsByCategory(categoryName, 0, 8),
+  });
+  const products = productsData?.content || [];
 
   if (products.length === 0) return null;
 

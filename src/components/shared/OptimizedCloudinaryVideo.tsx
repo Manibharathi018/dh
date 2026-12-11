@@ -65,7 +65,7 @@ export const OptimizedCloudinaryVideo = memo(function OptimizedCloudinaryVideo({
           setIsNearViewport(true);
         }
       },
-      { rootMargin: "500px 0px" } // Pre-mount video element 500px before reaching section
+      { rootMargin: "150px 0px" } // Pre-mount video element 150px before reaching section
     );
 
     nearObserver.observe(el);
@@ -209,9 +209,9 @@ export const OptimizedCloudinaryVideo = memo(function OptimizedCloudinaryVideo({
     }
   };
 
-  // Active video gets full priority ("auto"). Next upcoming video preloads ("auto").
-  // Inactive videos only fetch metadata to keep network pipe 100% free for smooth streaming.
-  const preloadSetting = isActive ? "auto" : isNext ? "auto" : "metadata";
+  // Active video gets full priority ("auto"). Next upcoming video fetches metadata only.
+  // Inactive videos don't preload until needed, keeping initial bandwidth free.
+  const preloadSetting = isActive ? "auto" : isNext ? "metadata" : "none";
 
   return (
     <div

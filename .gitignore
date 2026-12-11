@@ -8,6 +8,8 @@ backend/coverage
 mobile/node_modules
 mobile/.expo
 mobile/dist
+mobile/android
+mobile/*.apk
 /.pnp
 .pnp.*
 .yarn/*
