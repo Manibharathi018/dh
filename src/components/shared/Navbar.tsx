@@ -86,12 +86,14 @@ export default function Navbar() {
               <Menu className="w-6 h-6 stroke-[1.5]" />
             </button>
             <Link href="/" className="flex items-center gap-2.5 md:gap-3.5 shrink-0">
-              <div className="relative w-9 h-9 md:w-12 md:h-12 shrink-0">
+              <div className="relative w-9 h-9 md:w-12 md:h-12 shrink-0 flex items-center justify-center">
                 <Image 
                   src={logoImg} 
                   alt="Dhanya Logo" 
-                  fill 
-                  className="object-contain" 
+                  width={48}
+                  height={48}
+                  className="w-full h-full object-contain" 
+                  unoptimized
                   priority 
                 />
               </div>
@@ -171,8 +173,15 @@ export default function Navbar() {
             {/* Header row */}
             <div className="p-5 flex items-center justify-between border-b border-border/40">
               <div className="flex items-center gap-3.5">
-                <div className="relative w-9 h-9 shrink-0">
-                  <Image src={logoImg} alt="Dhanya Logo" fill className="object-contain" />
+                <div className="relative w-9 h-9 shrink-0 flex items-center justify-center">
+                  <Image
+                    src={logoImg}
+                    alt="Dhanya Logo"
+                    width={36}
+                    height={36}
+                    className="w-full h-full object-contain"
+                    unoptimized
+                  />
                 </div>
                 <div className="flex flex-col leading-none">
                   <span className="font-heading tracking-[0.22em] font-bold text-foreground text-base">DHANYA</span>

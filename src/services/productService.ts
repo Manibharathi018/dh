@@ -45,7 +45,7 @@ export const isProductActiveAndNotDeleted = (p: any): boolean => {
 
 const transformProduct = (p: any): Product => {
   if (p && p.images && typeof p.images === 'string') {
-    p.imageUrls = p.images.split(',').filter(Boolean);
+    p.imageUrls = p.images.split(',').map((s: string) => s.trim()).filter(Boolean);
   }
   if (p && p.categoryName && !p.category) {
     p.category = {

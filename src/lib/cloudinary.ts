@@ -17,13 +17,25 @@ export interface CloudinaryOptions {
 
 function cleanCloudinarySuffix(suffix: string): string {
   const parts = suffix.split("/");
-  const cleanParts = parts.filter((part) => {
-    if (/^v\d+$/.test(part)) return true;
+  const versionIdx = parts.findIndex((part) => /^v\d+$/.test(part));
+  if (versionIdx !== -1) {
+    // Only strip transformation segments before the version prefix; keep version + full public_id intact
+    const beforeVersion = parts.slice(0, versionIdx).filter((part) => {
+      const isTransformSegment =
+        part.includes(",") || /^(f|q|w|h|c|so|ar|dpr|b|e|g|l|u|pg|fl|ac|br|vc|vs)_/.test(part);
+      return !isTransformSegment;
+    });
+    return [...beforeVersion, ...parts.slice(versionIdx)].join("/");
+  }
+
+  // Without a version segment, never strip the final filename segment
+  if (parts.length <= 1) return suffix;
+  const head = parts.slice(0, -1).filter((part) => {
     const isTransformSegment =
       part.includes(",") || /^(f|q|w|h|c|so|ar|dpr|b|e|g|l|u|pg|fl|ac|br|vc|vs)_/.test(part);
     return !isTransformSegment;
   });
-  return cleanParts.join("/");
+  return [...head, parts[parts.length - 1]].join("/");
 }
 
 /**

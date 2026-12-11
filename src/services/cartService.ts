@@ -6,7 +6,7 @@ const transformCart = (c: any): Cart => {
   
   const transformProduct = (p: any) => {
     if (p && p.images && typeof p.images === 'string') {
-      p.imageUrls = p.images.split(',').filter(Boolean);
+      p.imageUrls = p.images.split(',').map((s: string) => s.trim()).filter(Boolean);
     }
     return p;
   };

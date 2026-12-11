@@ -316,7 +316,7 @@ function Departments() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
           {liveCategories.map((c, i) => {
             const targetHref = `/category/${encodeURIComponent(c.name)}`;
-            const catImg = getCloudinaryUrl(c.address);
+            const catImg = getCloudinaryUrl(c.imageUrl || c.address);
 
             return (
               <Link
