@@ -99,11 +99,15 @@ export default function CheckoutPage() {
         handler: async (response: any) => {
           try {
             // 4. Verify Payment
-            await orderService.verifyPayment({
+            const verifyRes = await orderService.verifyPayment({
               razorpayOrderId: paymentInfo.razorpayOrderId,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature,
             });
+            if (!verifyRes.success) {
+              router.push("/checkout/failed");
+              return;
+            }
             clearCart();
             router.push(`/checkout/success?orderId=${order.id}`);
           } catch (err) {

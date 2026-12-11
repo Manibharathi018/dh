@@ -1,5 +1,9 @@
 import { PageResponse, ProductDTO, ProductFilterDTO } from "../dto";
-import { ProductNotFoundException } from "../exceptions/AppError";
+import {
+  CategoryNotFoundException,
+  IllegalArgumentException,
+  ProductNotFoundException,
+} from "../exceptions/AppError";
 import { ProductMapper, toPageResponse } from "../mappers";
 import { CategoryEntity, ProductEntity } from "../models";
 import {
@@ -34,11 +38,11 @@ export class ProductService {
 
   public async createProduct(dto: ProductDTO): Promise<ProductDTO> {
     if (!dto.categoryName) {
-      throw new Error("Category name is required");
+      throw new IllegalArgumentException("Category name is required");
     }
     const category = await this.categoryRepository.findByNameIgnoreCase(dto.categoryName);
     if (!category) {
-      throw new Error(`Category not found: ${dto.categoryName}`);
+      throw new CategoryNotFoundException(`Category not found: ${dto.categoryName}`);
     }
 
     const saved = await this.productRepository.create({
@@ -85,7 +89,7 @@ export class ProductService {
     if (dto.categoryName && dto.categoryName !== existing.categoryName) {
       const newCategory = await this.categoryRepository.findByNameIgnoreCase(dto.categoryName);
       if (!newCategory) {
-        throw new Error(`Category not found: ${dto.categoryName}`);
+        throw new CategoryNotFoundException(`Category not found: ${dto.categoryName}`);
       }
       nextCategoryId = newCategory.id;
     }

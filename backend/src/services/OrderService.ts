@@ -2,7 +2,9 @@ import { RazorpayGateway } from "../config/razorpay";
 import { OrderDTO, PageResponse } from "../dto";
 import { OrderStatus, PaymentStatus, Role } from "../enums";
 import {
+  AddressException,
   CartNotFoundException,
+  IllegalArgumentException,
   OrderNotFoundException,
   UsernameNotFound,
 } from "../exceptions/AppError";
@@ -49,20 +51,26 @@ export class OrderService {
 
       const address = await this.addressRepository.findById(addressId, tx);
       if (!address) {
-        throw new Error("Address not found");
+        throw new AddressException("Address not found");
+      }
+      if (address.userId !== user.id) {
+        throw new AddressException("You are not authorized to use this address");
       }
 
       const cartItems = cart.items ?? [];
+      if (cartItems.length === 0) {
+        throw new IllegalArgumentException("Cart is empty");
+      }
       // Verify stock before creating PENDING order (stock is deducted on payment verification)
       for (const cartItem of cartItems) {
         const product = cartItem.product;
         const { available } = resolveAvailableStock(
           product,
           cartItem.size,
-          (msg) => new Error(`${msg}: ${product.name}`)
+          (msg) => new IllegalArgumentException(`${msg}: ${product.name}`)
         );
         if (available < cartItem.quantity) {
-          throw new Error(
+          throw new IllegalArgumentException(
             cartItem.size
               ? `Insufficient stock for product ${product.name} (Size ${cartItem.size})`
               : `Product out of stock: ${product.name}`

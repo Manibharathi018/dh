@@ -1,5 +1,6 @@
 import { OrderDTO } from "../dto";
 import { OrderStatus } from "../enums";
+import { IllegalArgumentException } from "../exceptions/AppError";
 import { OrderMapper } from "../mappers";
 import { IOrderRepository } from "../repositories/interfaces";
 
@@ -62,6 +63,9 @@ export class ReportService {
   public async getOrdersBetween(startDateStr: string, endDateStr: string): Promise<OrderDTO[]> {
     const start = new Date(`${startDateStr}T00:00:00.000Z`);
     const end = new Date(`${endDateStr}T23:59:59.999Z`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new IllegalArgumentException("Invalid date format. Expected YYYY-MM-DD");
+    }
     const orders = await this.orderRepository.findByPlacedAtBetween(start, end);
     return orders.map(OrderMapper.toOrderDTO);
   }

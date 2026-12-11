@@ -63,6 +63,10 @@ export class CategoryService {
     if (!category) {
       throw new CategoryNotFoundException("Category not found");
     }
+    const existingByName = await this.categoryRepository.findByNameIgnoreCase(dto.name);
+    if (existingByName && existingByName.id !== id) {
+      throw new CategoryAlreadyExistsException("Category already present");
+    }
     validateAddressUrl(dto.address);
 
     let parentId: number | null = null;

@@ -30,8 +30,10 @@ export interface PaymentVerificationRequest {
 }
 
 export interface PaymentVerificationResponse {
-  status: string;
+  success: boolean;
   message: string;
+  payment?: PaymentDTO | null;
+  status?: string;
 }
 
 export const orderService = {
