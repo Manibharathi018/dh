@@ -60,6 +60,7 @@ export function ProductsScreen() {
     recoverPendingPickedMedia().then((recovered) => {
       if (recovered.length > 0) {
         setPickedFiles((prev) => [...prev, ...recovered]);
+        setEditorOpen(true);
       }
     });
   }, []);

@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { PickedMediaFile } from "../api/services";
 
@@ -7,7 +8,9 @@ export interface PickMediaOptions {
   multiple?: boolean;
 }
 
-function mapAssets(assets: ImagePicker.ImagePickerAsset[] | null | undefined): PickedMediaFile[] {
+function mapPickerAssets(
+  assets: ImagePicker.ImagePickerAsset[] | null | undefined
+): PickedMediaFile[] {
   if (!assets || assets.length === 0) return [];
   return assets
     .filter((a) => Boolean(a?.uri))
@@ -18,10 +21,24 @@ function mapAssets(assets: ImagePicker.ImagePickerAsset[] | null | undefined): P
     }));
 }
 
+function mapDocumentAssets(
+  assets: DocumentPicker.DocumentPickerAsset[] | null | undefined
+): PickedMediaFile[] {
+  if (!assets || assets.length === 0) return [];
+  return assets
+    .filter((a) => Boolean(a?.uri))
+    .map((a) => ({
+      uri: a.uri,
+      fileName: a.name,
+      mimeType: a.mimeType,
+    }));
+}
+
 /**
  * Picks images or videos reliably across Android, iOS, and Web.
- * Tries the system Photo Picker first, then falls back to single-select
- * and Android legacy ACTION_GET_CONTENT if the device's Photo Picker fails.
+ * 1. Tries Expo ImagePicker (system Photo Picker, then single-select fallback).
+ * 2. If ImagePicker fails on a device/OEM, automatically falls back to
+ *    DocumentPicker (Android ACTION_OPEN_DOCUMENT), copying to cache as file://.
  */
 export async function pickMediaFromLibrary(
   options: PickMediaOptions
@@ -55,13 +72,6 @@ export async function pickMediaFromLibrary(
                 },
               ]
             : []),
-          {
-            mediaTypes,
-            allowsMultipleSelection: false,
-            quality: 1,
-            exif: false,
-            legacy: true,
-          },
         ]
       : [
           {
@@ -77,11 +87,25 @@ export async function pickMediaFromLibrary(
     try {
       const result = await ImagePicker.launchImageLibraryAsync(opts);
       if (result.canceled) return [];
-      const mapped = mapAssets(result.assets);
+      const mapped = mapPickerAssets(result.assets);
       if (mapped.length > 0) return mapped;
     } catch (err) {
       lastError = err;
     }
+  }
+
+  // Fallback to ACTION_OPEN_DOCUMENT via expo-document-picker
+  try {
+    const docRes = await DocumentPicker.getDocumentAsync({
+      type: options.kind === "video" ? "video/*" : "image/*",
+      multiple: Boolean(options.multiple),
+      copyToCacheDirectory: true,
+    });
+    if (docRes.canceled) return [];
+    const mapped = mapDocumentAssets(docRes.assets);
+    if (mapped.length > 0) return mapped;
+  } catch (docErr) {
+    lastError = docErr;
   }
 
   if (lastError) {
@@ -96,7 +120,7 @@ export async function recoverPendingPickedMedia(): Promise<PickedMediaFile[]> {
     const pending = await ImagePicker.getPendingResultAsync();
     if (!pending) return [];
     if ("canceled" in pending && !pending.canceled) {
-      return mapAssets(pending.assets);
+      return mapPickerAssets(pending.assets);
     }
     return [];
   } catch {

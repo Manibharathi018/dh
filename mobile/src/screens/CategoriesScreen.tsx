@@ -43,6 +43,7 @@ export function CategoriesScreen() {
     recoverPendingPickedMedia().then((recovered) => {
       if (recovered[0]) {
         setPickedFile(recovered[0]);
+        setModalOpen(true);
       }
     });
   }, []);
