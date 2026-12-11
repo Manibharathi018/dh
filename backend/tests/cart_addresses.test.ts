@@ -76,8 +76,12 @@ describe("Cart & Address API (/cart, /addresses)", () => {
     // Exceeding stock -> 404 (ProductNotFoundException("Insufficient stock..."))
     await agent.post(`/api/cart/add?productId=${shirtId}&quantity=1&size=3XL`).expect(404);
 
-    // Add shoe size 9
-    await agent.post(`/api/cart/add?productId=${shoeId}&quantity=1&size=9`).expect(200);
+    // Add shoe size 9 with literal "null" JSON body (Axios null payload regression check)
+    await agent
+      .post(`/api/cart/add?productId=${shoeId}&quantity=1&size=9`)
+      .set("Content-Type", "application/json")
+      .send("null")
+      .expect(200);
 
     // User already has size M in their own cart
     await request(ctx.app)

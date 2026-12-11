@@ -33,7 +33,7 @@ export const cartService = {
 
   // Add an item to the cart
   addToCart: async (productId: number, quantity: number, size?: string) => {
-    const response = await api.post<any>(`/cart/add`, null, {
+    const response = await api.post<any>(`/cart/add`, undefined, {
       params: { productId, quantity, size },
     });
     return transformCart(response.data);
@@ -41,7 +41,7 @@ export const cartService = {
 
   // Update item quantity
   updateQuantity: async (itemId: number, quantity: number) => {
-    const response = await api.put<any>(`/cart/items/${itemId}`, null, {
+    const response = await api.put<any>(`/cart/items/${itemId}`, undefined, {
       params: { quantity },
     });
     return transformCart(response.data);

@@ -75,7 +75,7 @@ export const orderService = {
   },
 
   updateOrderStatus: async (id: number, status: string) => {
-    const response = await api.put<OrderDTO>(`/orders/${id}/status`, null, {
+    const response = await api.put<OrderDTO>(`/orders/${id}/status`, undefined, {
       params: { status },
     });
     return response.data;

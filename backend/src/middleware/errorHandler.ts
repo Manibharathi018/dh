@@ -32,6 +32,16 @@ export function errorHandler(
     return;
   }
 
+  if (err instanceof SyntaxError && "body" in err) {
+    const body: ErrorResponse = {
+      status: 400,
+      message: err.message,
+      timestamp,
+    };
+    res.status(400).json(body);
+    return;
+  }
+
   const message = err instanceof Error ? err.message : "Internal Server Error";
   if (process.env.NODE_ENV !== "test") {
     console.error("[API ERROR 500]", err);
