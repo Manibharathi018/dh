@@ -35,6 +35,11 @@ export class PaymentService {
       throw new OrderNotFoundException("Order not found");
     }
 
+    const existing = order.payment ?? (await this.paymentRepository.findByOrderId(order.id));
+    if (existing && existing.paymentStatus === PaymentStatus.PENDING && existing.razorPayOrderId) {
+      return PaymentMapper.toPaymentDTO(existing);
+    }
+
     const amountInPaise = Math.round(order.totalPrice * 100);
     const rpOrder = await this.razorpayGateway.createOrder(
       amountInPaise,

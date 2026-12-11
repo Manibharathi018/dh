@@ -3,6 +3,7 @@ import { PaymentStatus } from "../enums";
 import { PaymentEntity } from "../models";
 import { IPaymentRepository } from "./interfaces";
 import { mapPaymentRow } from "./rowMappers";
+import { isPgUniqueViolation, resyncIdSequence, runWithOptionalSavepoint } from "./pgHelpers";
 
 export class PgPaymentRepository implements IPaymentRepository {
   constructor(private readonly db: DbClient) {}
@@ -44,23 +45,40 @@ export class PgPaymentRepository implements IPaymentRepository {
   }
 
   public async create(data: Omit<PaymentEntity, "id">, tx?: DbClient): Promise<PaymentEntity> {
-    const res = await this.conn(tx).query(
-      `INSERT INTO payment (
-        order_id, payment_method, payment_status, price,
-        razor_pay_order_id, razor_pay_payment_id, razor_pay_signature, created_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [
-        data.orderId,
-        data.paymentMethod,
-        data.paymentStatus,
-        data.price,
-        data.razorPayOrderId,
-        data.razorPayPaymentId,
-        data.razorPaySignature,
-        data.createdAt,
-      ]
+    const client = this.conn(tx);
+    const insertPayment = async (): Promise<PaymentEntity> => {
+      const res = await client.query(
+        `INSERT INTO payment (
+          order_id, payment_method, payment_status, price,
+          razor_pay_order_id, razor_pay_payment_id, razor_pay_signature, created_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [
+          data.orderId,
+          data.paymentMethod,
+          data.paymentStatus,
+          data.price,
+          data.razorPayOrderId,
+          data.razorPayPaymentId,
+          data.razorPaySignature,
+          data.createdAt,
+        ]
+      );
+      return mapPaymentRow(res.rows[0]);
+    };
+
+    return runWithOptionalSavepoint(
+      client,
+      Boolean(tx),
+      "sp_payment_create",
+      insertPayment,
+      async (err) => {
+        if (!isPgUniqueViolation(err) || err.constraint !== "payment_pkey") {
+          throw err;
+        }
+        await resyncIdSequence(client, "payment");
+        return insertPayment();
+      }
     );
-    return mapPaymentRow(res.rows[0]);
   }
 
   public async updateVerification(

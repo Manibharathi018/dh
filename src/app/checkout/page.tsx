@@ -138,8 +138,9 @@ export default function CheckoutPage() {
         alert("Unable to start payment. Please try again.");
         setIsProcessingPayment(false);
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      console.error("Payment initiation failed:", err?.response?.data || err);
+      alert(err?.response?.data?.message || err?.message || "Failed to initiate payment. Please try again.");
       setIsProcessingPayment(false);
     }
   };

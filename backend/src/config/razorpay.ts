@@ -31,15 +31,25 @@ export class RazorpayGatewayImpl implements RazorpayGateway {
       throw new Error("Razorpay payment credentials are not configured on the server.");
     }
     const client = new Razorpay({
-      key_id: this.keyId,
-      key_secret: this.keySecret,
+      key_id: this.keyId.trim(),
+      key_secret: this.keySecret.trim(),
     });
-    const order = await client.orders.create({
-      amount: amountInPaise,
-      currency,
-      receipt,
-    });
-    return { id: order.id };
+    try {
+      const order = await client.orders.create({
+        amount: amountInPaise,
+        currency,
+        receipt,
+      });
+      return { id: order.id };
+    } catch (err: any) {
+      const desc =
+        err?.error?.description ||
+        err?.description ||
+        err?.message ||
+        "Razorpay order creation failed";
+      const errCode = err?.statusCode ? ` (HTTP ${err.statusCode})` : "";
+      throw new Error(`Razorpay error${errCode}: ${desc}`);
+    }
   }
 
   public verifySignature(orderId: string, paymentId: string, signature: string): boolean {

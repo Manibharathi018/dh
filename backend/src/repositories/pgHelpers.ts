@@ -37,7 +37,7 @@ export async function runWithOptionalSavepoint<T>(
   }
 }
 
-const SEQUENCE_RESYNC_TABLES = new Set(["cart", "cart_items"]);
+const SEQUENCE_RESYNC_TABLES = new Set(["cart", "cart_items", "payment"]);
 
 /**
  * Resets a BIGSERIAL sequence to MAX(id) + 1 when migrated data left it behind.
