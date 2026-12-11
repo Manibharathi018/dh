@@ -16,7 +16,10 @@ export class CartController {
   public addToCart = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const productId = parsePositiveIntParam(req.query.productId, "productId");
-      const quantity = req.query.quantity !== undefined ? Number(req.query.quantity) : 1;
+      const quantity =
+        req.query.quantity !== undefined
+          ? parsePositiveIntParam(req.query.quantity, "quantity")
+          : 1;
       const size = typeof req.query.size === "string" ? req.query.size : undefined;
       const cart = await this.cartService.addToCart(productId, quantity, size, this.identity(req));
       res.status(200).json(cart);
@@ -28,7 +31,7 @@ export class CartController {
   public updateQuantity = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const cartItemId = parsePositiveIntParam(req.params.cartItemId, "cartItemId");
-      const quantity = Number(req.query.quantity);
+      const quantity = parsePositiveIntParam(req.query.quantity, "quantity");
       const cart = await this.cartService.updateQuantity(cartItemId, quantity);
       res.status(200).json(cart);
     } catch (err) {

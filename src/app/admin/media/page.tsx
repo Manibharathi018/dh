@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Trash2, Loader2, UploadCloud, X, Film, Image as ImageIcon } from "lucide-react";
 import { getCloudinaryUrl } from "@/lib/utils";
+import { uploadToCloudinary } from "@/lib/cloudinaryUpload";
 import { OptimizedCloudinaryVideo } from "@/components/shared/OptimizedCloudinaryVideo";
 
 export default function AdminMedia() {
@@ -72,28 +73,12 @@ export default function AdminMedia() {
 
     setIsUploading(true);
     try {
-      // 1. Upload file directly to Cloudinary
-      const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "dq41e3dn1";
-      const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "ecommerce";
-      
-      const formData = new FormData();
-      formData.append("file", selectedFile);
-      formData.append("upload_preset", uploadPreset);
-
+      // 1. Upload file to Cloudinary using backend-signed parameters
       const isVideo = selectedFile.type.startsWith("video/");
-      const resourceType = isVideo ? "video" : "image";
-
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`, {
-        method: "POST",
-        body: formData,
+      const uploadedUrl = await uploadToCloudinary(selectedFile, {
+        folder: mediaType === "banner" ? "dhanya/banners" : "dhanya/videos",
+        resourceType: isVideo ? "video" : "image",
       });
-
-      const data = await res.json();
-      if (!data.secure_url) {
-        throw new Error(data.error?.message || "Cloudinary upload failed.");
-      }
-
-      const uploadedUrl = data.secure_url;
 
       // 2. Submit URL to correct backend endpoint
       if (mediaType === "banner") {

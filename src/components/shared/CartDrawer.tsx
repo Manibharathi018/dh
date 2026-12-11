@@ -81,7 +81,9 @@ export function CartDrawer() {
                              <span className="text-xs text-gray-500">Rs. {finalPrice.toFixed(2)}</span>
                           </div>
                         </div>
-                        <p className="text-[10px] text-muted-foreground mt-1">Size: M</p>
+                        {item.size && (
+                          <p className="text-[10px] text-muted-foreground mt-1">Size: {item.size}</p>
+                        )}
                       </div>
                       
                       <div className="flex items-center justify-between mt-4">

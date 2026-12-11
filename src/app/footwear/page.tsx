@@ -245,9 +245,9 @@ function FootwearPageContent() {
                 onClick={() => setActiveCategory(cat.name)}
                 className="group relative block aspect-[3/4] md:aspect-[4/5] overflow-hidden rounded-sm w-full cursor-pointer bg-neutral-100"
               >
-                {cat.imageUrl ? (
+                {cat.imageUrl || cat.address ? (
                   <Image
-                    src={getCloudinaryUrl(cat.imageUrl)}
+                    src={getCloudinaryUrl(cat.imageUrl || cat.address)}
                     alt={cat.name}
                     fill
                     sizes="(max-width: 768px) 50vw, 25vw"

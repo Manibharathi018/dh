@@ -2,6 +2,7 @@ import { DbClient } from "../config/database";
 import { CartEntity, CartItemWithProduct } from "../models";
 import { ICartRepository } from "./interfaces";
 import { mapCartItemWithProductRow, mapCartRow, toNum } from "./rowMappers";
+import { isPgUniqueViolation, resyncIdSequence, runWithOptionalSavepoint } from "./pgHelpers";
 
 const CART_ITEMS_WITH_PRODUCT_SELECT = `
   SELECT
@@ -61,12 +62,41 @@ export class PgCartRepository implements ICartRepository {
     data: { userId: number | null; guestId: string | null; numberOfProducts: number; totalAmount: number },
     tx?: DbClient
   ): Promise<CartEntity> {
-    const res = await this.conn(tx).query(
-      `INSERT INTO cart (user_id, guest_id, number_of_products, total_amount)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [data.userId, data.guestId, data.numberOfProducts, data.totalAmount]
+    const client = this.conn(tx);
+    const insertCart = async (): Promise<CartEntity> => {
+      const res = await client.query(
+        `INSERT INTO cart (user_id, guest_id, number_of_products, total_amount)
+         VALUES ($1, $2, $3, $4) RETURNING *`,
+        [data.userId, data.guestId, data.numberOfProducts, data.totalAmount]
+      );
+      return { ...mapCartRow(res.rows[0]), items: [] };
+    };
+
+    return runWithOptionalSavepoint(
+      client,
+      Boolean(tx),
+      "sp_cart_create",
+      insertCart,
+      async (err) => {
+        if (!isPgUniqueViolation(err)) {
+          throw err;
+        }
+        // Handle concurrent cart creation for the same user/guest
+        if (err.constraint !== "cart_pkey") {
+          if (data.userId != null) {
+            const existing = await this.findByUserId(data.userId, tx);
+            if (existing) return existing;
+          }
+          if (data.guestId != null) {
+            const existing = await this.findByGuestId(data.guestId, tx);
+            if (existing) return existing;
+          }
+        }
+        // Recover if cart_id_seq is behind MAX(id) after a data migration
+        await resyncIdSequence(client, "cart");
+        return insertCart();
+      }
     );
-    return { ...mapCartRow(res.rows[0]), items: [] };
   }
 
   public async updateTotals(

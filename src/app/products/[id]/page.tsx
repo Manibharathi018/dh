@@ -81,7 +81,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
         });
         router.push("/cart");
       } catch (err: any) {
-        console.error("Failed to add to cart", err);
+        console.error("Failed to add to cart", err?.response?.data || err);
         toast.add({
           type: "error",
           title: err?.response?.data?.message || err?.message || "Failed to add item to cart. Please try again.",

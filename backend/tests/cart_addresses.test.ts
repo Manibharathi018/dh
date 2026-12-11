@@ -105,6 +105,17 @@ describe("Cart & Address API (/cart, /addresses)", () => {
     const itemM = mergedCart.body.cartItems.find((i: any) => i.size === "M");
     expect(itemM.quantity).toBe(1);
     const itemId = itemM.id;
+    // Invalid or excessive quantity returns 400 (not 500)
+    await request(ctx.app)
+      .post(`/api/cart/add?productId=${shirtId}&quantity=abc&size=M`)
+      .set("Authorization", `Bearer ${token}`)
+      .expect(400);
+
+    await request(ctx.app)
+      .put(`/api/cart/items/${itemId}?quantity=99`)
+      .set("Authorization", `Bearer ${token}`)
+      .expect(400);
+
     const updated = await request(ctx.app)
       .put(`/api/cart/items/${itemId}?quantity=2`)
       .set("Authorization", `Bearer ${token}`)

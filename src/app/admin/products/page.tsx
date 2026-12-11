@@ -35,6 +35,7 @@ import {
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getCloudinaryUrl } from "@/lib/utils";
+import { uploadToCloudinary } from "@/lib/cloudinaryUpload";
 import * as z from "zod";
 
 
@@ -79,6 +80,7 @@ export default function AdminProducts() {
 
 
   const [page, setPage] = useState(0);
+  const [existingImages, setExistingImages] = useState<string[]>([]);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [filePreviews, setFilePreviews] = useState<string[]>([]);
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -190,6 +192,10 @@ export default function AdminProducts() {
     });
   };
 
+  const removeExistingImage = (index: number) => {
+    setExistingImages((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const removeSelectedFile = (index: number) => {
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
     setFilePreviews((prev) => prev.filter((_, i) => i !== index));
@@ -200,27 +206,11 @@ export default function AdminProducts() {
       let imageUrlStr = "";
       
       if (selectedFiles.length > 0) {
-        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "dq41e3dn1";
-        const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "ecommerce";
-        
-        const uploadPromises = selectedFiles.map(async (file) => {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("upload_preset", uploadPreset);
-          
-          const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-            method: "POST",
-            body: formData,
-          });
-          
-          const data = await res.json();
-          if (data.secure_url) {
-            return data.secure_url;
-          }
-          throw new Error(data.error?.message || "Failed to upload image to Cloudinary");
-        });
-        
-        const urls = await Promise.all(uploadPromises);
+        const urls = await Promise.all(
+          selectedFiles.map((file) =>
+            uploadToCloudinary(file, { folder: "dhanya/products", resourceType: "image" })
+          )
+        );
         imageUrlStr = urls.join(",");
       }
 
@@ -236,6 +226,7 @@ export default function AdminProducts() {
       setShowAddForm(false);
       setEditingProduct(null);
       reset();
+      setExistingImages([]);
       setSelectedFiles([]);
       setFilePreviews([]);
       setSizeInventory({});
@@ -255,34 +246,22 @@ export default function AdminProducts() {
   // Update Product / Stock Mutation
   const updateProductMutation = useMutation({
     mutationFn: async (updatedProduct: any) => {
-      let imageUrlStr = updatedProduct.images || "";
+      const baseImages = Array.isArray(updatedProduct._existingImages)
+        ? updatedProduct._existingImages
+        : (updatedProduct.images || "").split(",").map((s: string) => s.trim()).filter(Boolean);
+      const { _existingImages, ...payload } = updatedProduct;
+
+      let uploadedUrls: string[] = [];
       if (selectedFiles.length > 0) {
-        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "dq41e3dn1";
-        const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "ecommerce";
-
-        const uploadPromises = selectedFiles.map(async (file) => {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("upload_preset", uploadPreset);
-
-          const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-            method: "POST",
-            body: formData,
-          });
-
-          const data = await res.json();
-          if (data.secure_url) {
-            return data.secure_url;
-          }
-          throw new Error(data.error?.message || "Failed to upload image to Cloudinary");
-        });
-
-        const urls = await Promise.all(uploadPromises);
-        imageUrlStr = urls.join(",");
+        uploadedUrls = await Promise.all(
+          selectedFiles.map((file) =>
+            uploadToCloudinary(file, { folder: "dhanya/products", resourceType: "image" })
+          )
+        );
       }
 
-      updatedProduct.images = imageUrlStr;
-      return await productService.updateProduct(updatedProduct);
+      payload.images = [...baseImages, ...uploadedUrls].filter(Boolean).join(",");
+      return await productService.updateProduct(payload);
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["admin-products"] });
@@ -292,6 +271,7 @@ export default function AdminProducts() {
       setShowAddForm(false);
       setEditingProduct(null);
       reset();
+      setExistingImages([]);
       setSelectedFiles([]);
       setFilePreviews([]);
       setSelectedParentCategoryId(null);
@@ -404,6 +384,7 @@ export default function AdminProducts() {
         isActive: editingProduct.isActive,
         featured: Boolean(isFeatured || isTopsJackets),
         images: editingProduct.images,
+        _existingImages: existingImages,
       });
     } else {
       addProductMutation.mutate({
@@ -494,6 +475,7 @@ export default function AdminProducts() {
       size12Quantity: 0,
       size13Quantity: 0,
     });
+    setExistingImages([]);
     setSelectedFiles([]);
     setFilePreviews([]);
     setIsFeatured(false);
@@ -546,11 +528,13 @@ export default function AdminProducts() {
       size13Quantity: product.size13Quantity || 0,
     });
     
-    // Pre-populate image previews if images exist
+    // Pre-populate existing images if any
+    setSelectedFiles([]);
+    setFilePreviews([]);
     if (product.images) {
-      setFilePreviews(product.images.split(",").filter(Boolean));
+      setExistingImages(product.images.split(",").map((s: string) => s.trim()).filter(Boolean));
     } else {
-      setFilePreviews([]);
+      setExistingImages([]);
     }
 
     setIsFeatured(product.featured || false);
@@ -688,6 +672,7 @@ export default function AdminProducts() {
                 setSelectedParentCategoryId(null);
                 setSelectedSubcategoryId(null);
                 reset();
+                setExistingImages([]);
                 setSelectedFiles([]);
                 setFilePreviews([]);
               }}
@@ -1071,14 +1056,37 @@ export default function AdminProducts() {
                   </div>
 
                   {/* Previews */}
-                  {filePreviews.length > 0 && (
+                  {(existingImages.length > 0 || filePreviews.length > 0) && (
                     <div className="space-y-2">
                       <Label className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">
-                        Selected Images ({filePreviews.length})
+                        Selected Images ({existingImages.length + filePreviews.length})
                       </Label>
                       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                        {existingImages.map((url, idx) => (
+                          <div key={`existing-${idx}`} className="relative aspect-square border border-gray-200 bg-gray-100 group overflow-hidden">
+                            <Image
+                              src={getCloudinaryUrl(url) || url}
+                              alt={`Existing image ${idx + 1}`}
+                              fill
+                              className="object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeExistingImage(idx)}
+                              className="absolute top-1 right-1 bg-black/80 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                              title="Remove image"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                            {idx === 0 && (
+                              <span className="absolute bottom-1 left-1 bg-black text-[9px] text-white px-1 font-mono uppercase">
+                                Main
+                              </span>
+                            )}
+                          </div>
+                        ))}
                         {filePreviews.map((preview, idx) => (
-                          <div key={idx} className="relative aspect-square border border-gray-200 bg-gray-100 group overflow-hidden">
+                          <div key={`new-${idx}`} className="relative aspect-square border border-gray-200 bg-gray-100 group overflow-hidden">
                             <Image
                               src={preview}
                               alt={`Preview ${idx + 1}`}
@@ -1093,7 +1101,7 @@ export default function AdminProducts() {
                             >
                               <X className="w-3 h-3" />
                             </button>
-                            {idx === 0 && (
+                            {existingImages.length === 0 && idx === 0 && (
                               <span className="absolute bottom-1 left-1 bg-black text-[9px] text-white px-1 font-mono uppercase">
                                 Main
                               </span>
@@ -1173,6 +1181,7 @@ export default function AdminProducts() {
                     setSelectedParentCategoryId(null);
                     setSelectedSubcategoryId(null);
                     reset();
+                    setExistingImages([]);
                     setSelectedFiles([]);
                     setFilePreviews([]);
                     setIsFeatured(false);

@@ -122,7 +122,7 @@ export class CartService {
           item.productId === productId &&
           (hasSizes
             ? (item.size ?? "").toUpperCase().trim() === normalizedSize
-            : (item.size ?? null) === (size ?? null))
+            : (item.size ?? null) === normalizedSize)
       );
 
       const targetQty = (existingItem?.quantity ?? 0) + quantity;
@@ -177,11 +177,11 @@ export class CartService {
       const { normalizedSize, available } = resolveAvailableStock(
         product,
         cartItem.size,
-        (msg) => new Error(msg)
+        (msg) => new IllegalArgumentException(msg)
       );
 
       if (available < quantity) {
-        throw new Error(
+        throw new IllegalArgumentException(
           normalizedSize
             ? `Insufficient stock for size ${normalizedSize}`
             : "Insufficient stock"

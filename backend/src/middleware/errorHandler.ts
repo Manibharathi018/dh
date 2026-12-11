@@ -33,6 +33,9 @@ export function errorHandler(
   }
 
   const message = err instanceof Error ? err.message : "Internal Server Error";
+  if (process.env.NODE_ENV !== "test") {
+    console.error("[API ERROR 500]", err);
+  }
   const body: ErrorResponse = {
     status: 500,
     message,

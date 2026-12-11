@@ -232,9 +232,9 @@ export default function AdminCategories() {
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 sm:p-5 bg-neutral-50/50 border-b border-gray-100 gap-4">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 relative overflow-hidden rounded-[2px] border border-neutral-200 bg-neutral-100 shrink-0">
-                      {parent.imageUrl ? (
+                      {parent.imageUrl || parent.address ? (
                         <Image
-                          src={getCloudinaryUrl(parent.imageUrl) || parent.imageUrl}
+                          src={getCloudinaryUrl(parent.imageUrl || parent.address)}
                           alt={parent.name}
                           fill
                           className="object-cover"

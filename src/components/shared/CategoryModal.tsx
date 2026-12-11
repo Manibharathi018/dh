@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { categoryService, CategoryDTO } from "@/services/categoryService";
+import { uploadToCloudinary } from "@/lib/cloudinaryUpload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,11 +53,12 @@ export default function CategoryModal({
       setErrorMsg("");
       setSelectedFile(null);
       if (mode === "edit" && categoryToEdit) {
+        const existingImg = categoryToEdit.address || categoryToEdit.imageUrl || "";
         setName(categoryToEdit.name || "");
         setDescription(categoryToEdit.description || "");
         setParentId(categoryToEdit.parentId || null);
-        setAddress(categoryToEdit.address || "");
-        setFilePreview(categoryToEdit.address || null);
+        setAddress(existingImg);
+        setFilePreview(existingImg || null);
       } else {
         setName("");
         setDescription("");
@@ -145,30 +147,18 @@ export default function CategoryModal({
 
     try {
       if (selectedFile) {
-        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "dq41e3dn1";
-        const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "ecommerce";
-
-        const formData = new FormData();
-        formData.append("file", selectedFile);
-        formData.append("upload_preset", uploadPreset);
-
-        const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-          method: "POST",
-          body: formData,
+        finalAddress = await uploadToCloudinary(selectedFile, {
+          folder: "dhanya/categories",
+          resourceType: "image",
         });
-
-        const data = await res.json();
-        if (!data.secure_url) {
-          throw new Error(data.error?.message || "Failed to upload image to Cloudinary.");
-        }
-        finalAddress = data.secure_url;
       }
 
+      const trimmedUrl = finalAddress.trim();
       const payload: CategoryDTO = {
         name: name.trim(),
         description: description.trim() || `${mode === "subcategory" ? "Collection subcategory" : "Collection category"}`,
-        imageUrl: categoryToEdit?.imageUrl || "",
-        address: finalAddress.trim(),
+        imageUrl: trimmedUrl || categoryToEdit?.imageUrl || "",
+        address: trimmedUrl,
         active: categoryToEdit ? categoryToEdit.active : true,
         parentId: (mode === "subcategory" || (mode === "edit" && parentId)) && parentId ? parentId : undefined,
       };
@@ -309,7 +299,6 @@ export default function CategoryModal({
               <div className="border-2 border-dashed border-gray-300 hover:border-black transition-colors p-6 text-center bg-gray-50/50 cursor-pointer relative">
                 <input
                   type="file"
-                  id="modalFileInput"
                   accept="image/png, image/jpeg, image/jpg, image/webp"
                   onChange={handleFileChange}
                   className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"

@@ -2,6 +2,7 @@ import { DbClient } from "../config/database";
 import { CartItemEntity, CartItemWithProduct } from "../models";
 import { ICartItemsRepository } from "./interfaces";
 import { mapCartItemWithProductRow, toNullableNum, toNum } from "./rowMappers";
+import { isPgUniqueViolation, resyncIdSequence, runWithOptionalSavepoint } from "./pgHelpers";
 
 const CART_ITEM_SELECT = `
   SELECT
@@ -45,20 +46,37 @@ export class PgCartItemsRepository implements ICartItemsRepository {
   }
 
   public async create(data: Omit<CartItemEntity, "id">, tx?: DbClient): Promise<CartItemEntity> {
-    const res = await this.conn(tx).query(
-      `INSERT INTO cart_items (cart_id, product_id, quantity, size, price)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [data.cartId, data.productId, data.quantity, data.size, data.price]
-    );
-    const row = res.rows[0];
-    return {
-      id: toNum(row.id),
-      cartId: toNum(row.cart_id),
-      productId: toNullableNum(row.product_id)!,
-      quantity: toNum(row.quantity),
-      size: (row.size as string | null) ?? null,
-      price: toNum(row.price),
+    const client = this.conn(tx);
+    const insertItem = async (): Promise<CartItemEntity> => {
+      const res = await client.query(
+        `INSERT INTO cart_items (cart_id, product_id, quantity, size, price)
+         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [data.cartId, data.productId, data.quantity, data.size, data.price]
+      );
+      const row = res.rows[0];
+      return {
+        id: toNum(row.id),
+        cartId: toNum(row.cart_id),
+        productId: toNullableNum(row.product_id)!,
+        quantity: toNum(row.quantity),
+        size: (row.size as string | null) ?? null,
+        price: toNum(row.price),
+      };
     };
+
+    return runWithOptionalSavepoint(
+      client,
+      Boolean(tx),
+      "sp_cart_item_create",
+      insertItem,
+      async (err) => {
+        if (!isPgUniqueViolation(err)) {
+          throw err;
+        }
+        await resyncIdSequence(client, "cart_items");
+        return insertItem();
+      }
+    );
   }
 
   public async update(

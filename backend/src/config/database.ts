@@ -65,7 +65,11 @@ export class PgDatabaseProvider implements DatabaseProvider {
       await client.query("COMMIT");
       return result;
     } catch (error) {
-      await client.query("ROLLBACK");
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Ignore rollback failure so the original transaction error is preserved
+      }
       throw error;
     } finally {
       client.release();

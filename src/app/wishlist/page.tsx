@@ -90,7 +90,9 @@ export default function WishlistPage() {
                             await addToCart(p as Product, 1); 
                             setAddedIds(prev => [...prev, p.id!]);
                             setTimeout(() => setAddedIds(prev => prev.filter(id => id !== p.id)), 2000);
-                          } catch(err) { console.error("Failed to add to cart"); }
+                          } catch(err: any) {
+                            console.error("Failed to add to cart", err?.response?.data || err);
+                          }
                         }
                       }}
                       disabled={p.quantity === 0 || isAdded}

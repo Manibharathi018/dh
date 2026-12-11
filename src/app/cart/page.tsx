@@ -99,7 +99,9 @@ export default function CartPage() {
                     <h3 className="font-heading font-medium text-lg text-foreground mt-1 mb-2">
                       {item.product.name}
                     </h3>
-                    <span className="text-sm font-mono text-muted-foreground">₹{item.price} each</span>
+                    <span className="text-sm font-mono text-muted-foreground">
+                      ₹{(item.product?.price ?? (item.quantity > 0 ? item.price / item.quantity : item.price)).toLocaleString("en-IN")} each
+                    </span>
                   </div>
                 </div>
 
@@ -126,7 +128,7 @@ export default function CartPage() {
                   
                   <div className="flex items-center space-x-4">
                     <span className="font-mono font-medium text-foreground">
-                      ₹{item.price * item.quantity}
+                      ₹{item.price.toLocaleString("en-IN")}
                     </span>
                     <button 
                       onClick={() => removeFromCart(item.id)}
