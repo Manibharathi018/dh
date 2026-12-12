@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { productService, ProductFilter } from "@/services/productService";
+import { categoryService } from "@/services/categoryService";
 import { FilterSortBar } from "@/components/shared/FilterSortBar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCloudinaryUrl } from "@/lib/utils";
@@ -70,17 +71,10 @@ function ProductsPageContent() {
   const userId = isAuthenticated ? String(user?.id) : "guest";
   const { toggleLike, isLiked } = useWishlistStore();
 
-  // Fetch categories for filtering
+  // Fetch categories for filtering (shared cache with Navbar & Home)
   const { data: categoriesData } = useQuery({
-    queryKey: ["categories"],
-    queryFn: async () => {
-      try {
-        const response = await api.get("/categories");
-        return response.data;
-      } catch (error) {
-        return [];
-      }
-    },
+    queryKey: ["categories-active"],
+    queryFn: categoryService.getActiveCategories,
   });
 
   // Fetch products based on filter DTO

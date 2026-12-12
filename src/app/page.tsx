@@ -421,8 +421,10 @@ const getInitialDisplayList = (list: MediaContent[]): DisplayItem[] => {
 };
 
 function ReviewVideosSection({ audioUnlocked }: { audioUnlocked: boolean }) {
-  const [videos, setVideos] = useState<MediaContent[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: videos = [], isLoading: loading } = useQuery({
+    queryKey: ["review-videos"],
+    queryFn: mediaService.getReviewVideos,
+  });
   const [displayList, setDisplayList] = useState<DisplayItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(1);
   const [playingIndex, setPlayingIndex] = useState(1);
@@ -492,25 +494,13 @@ function ReviewVideosSection({ audioUnlocked }: { audioUnlocked: boolean }) {
   }, [activeIndex, displayList]);
 
   useEffect(() => {
-    async function loadVideos() {
-      try {
-        const res = await mediaService.getReviewVideos();
-        const list = res || [];
-        setVideos(list);
-        if (list.length > 0) {
-          setDisplayList(getInitialDisplayList(list));
-          const initialIndex = list.length === 1 ? 0 : 1;
-          setActiveIndex(initialIndex);
-          setPlayingIndex(initialIndex);
-        }
-      } catch (err) {
-        console.error("Failed to load review videos:", err);
-      } finally {
-        setLoading(false);
-      }
+    if (videos.length > 0) {
+      setDisplayList(getInitialDisplayList(videos));
+      const initialIndex = videos.length === 1 ? 0 : 1;
+      setActiveIndex(initialIndex);
+      setPlayingIndex(initialIndex);
     }
-    loadVideos();
-  }, []);
+  }, [videos]);
 
   const handleCardClick = (idx: number) => {
     if (idx !== activeIndex) {
@@ -620,8 +610,10 @@ function ReviewVideosSection({ audioUnlocked }: { audioUnlocked: boolean }) {
 }
 
 function ExperienceCollectionVideosSection({ audioUnlocked }: { audioUnlocked: boolean }) {
-  const [videos, setVideos] = useState<MediaContent[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: videos = [], isLoading: loading } = useQuery({
+    queryKey: ["experience-collection"],
+    queryFn: mediaService.getExperienceCollection,
+  });
   const [displayList, setDisplayList] = useState<DisplayItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(1);
   const [playingIndex, setPlayingIndex] = useState(1);
@@ -715,25 +707,13 @@ function ExperienceCollectionVideosSection({ audioUnlocked }: { audioUnlocked: b
   }, [videos, loading]);
 
   useEffect(() => {
-    async function loadVideos() {
-      try {
-        const res = await mediaService.getExperienceCollection();
-        const list = res || [];
-        setVideos(list);
-        if (list.length > 0) {
-          setDisplayList(getInitialDisplayList(list));
-          const initialIndex = list.length === 1 ? 0 : 1;
-          setActiveIndex(initialIndex);
-          setPlayingIndex(initialIndex);
-        }
-      } catch (err) {
-        console.error("Failed to load experience videos:", err);
-      } finally {
-        setLoading(false);
-      }
+    if (videos.length > 0) {
+      setDisplayList(getInitialDisplayList(videos));
+      const initialIndex = videos.length === 1 ? 0 : 1;
+      setActiveIndex(initialIndex);
+      setPlayingIndex(initialIndex);
     }
-    loadVideos();
-  }, []);
+  }, [videos]);
 
   const handleCardClick = (idx: number) => {
     if (idx !== activeIndex) {

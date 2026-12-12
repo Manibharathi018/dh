@@ -27,7 +27,7 @@ export function getPgPool(): Pool {
 
     sharedPool = new Pool({
       connectionString: config.databaseUrl,
-      max: 5,
+      max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 20000,
       ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
